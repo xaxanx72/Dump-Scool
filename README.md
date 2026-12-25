@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#-fitur"><img alt="Version" src="https://img.shields.io/badge/version-1.2.0-7c3aed?style=for-the-badge"></a>
+  <a href="#-fitur"><img alt="Version" src="https://img.shields.io/badge/version-1.5.0-7c3aed?style=for-the-badge"></a>
   <a href="#-kebutuhan"><img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-0ea5e9?style=for-the-badge&logo=python&logoColor=white"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Termux%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge"></a>
@@ -165,7 +165,7 @@ Isi file:
 
 ```json
 {
-  "config_version": 3,
+  "config_version": 4,
   "server_url": "https://alamat-server",
   "preview_rows": 25,
   "timeout": 120
@@ -174,7 +174,7 @@ Isi file:
 
 | Field | Default | Keterangan |
 |---|---|---|
-| `server_url` | alamat bawaan tool | Alamat backend |
+| `server_url` | `http://127.0.0.1:8080` | Alamat backend (otomatis dicari ulang kalau mati) |
 | `preview_rows` | `25` | Jumlah baris tabel yang tampil di layar |
 | `timeout` | `120` | Timeout request dump (detik) |
 
@@ -270,11 +270,11 @@ Folder lain di `~/.sekolah_dump/`:
 | `py: command not found` (Windows) | Pakai `python` saja, atau install ulang Python dengan opsi "Add to PATH". |
 | `Gagal install dependensi` | Install manual: `python3 -m pip install requests rich`. Di Linux baru bisa juga `pip install --break-system-packages requests rich`. |
 | `pip` tidak ada di Termux | `pkg install -y python-pip` lalu jalankan ulang. |
-| Login gagal terus | Cek username/password, cek koneksi, pastikan server lagi tidak maintenance. |
+| Login gagal terus | Cek username/password; pastikan username tepat (`developer`, bukan `daveloper`). |
 | Dump lama tidak muncul hasil | Jangan spam ketik NPSN berulang; token tetap aman kalau request dibatalkan atau error. |
 | Token habis padahal belum dipakai | Token reset jam 00:00 waktu server. Cek pakai `i` / `token`. |
 | Layar berantakan di Windows CMD | Pakai Windows Terminal atau PowerShell, atau set `SEKOLAH_NO_ANIM=1`. |
-| Error koneksi / timeout | Ganti jaringan, atau pastikan `server_url` benar. Cek log di `~/.sekolah_dump/logs/activity.log`. |
+| Error koneksi / timeout | Client otomatis scan backend lokal + tunnel dan bisa nyalakan server lokal sendiri. Kalau tetap gagal, masukkan URL server saat diminta. Log: `~/.sekolah_dump/logs/activity.log`. |
 
 ## 📁 Struktur Project
 

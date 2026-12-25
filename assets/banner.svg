@@ -49,7 +49,7 @@
       <text x="128" y="316" fill="#7dd3fc" text-anchor="middle">Python 3.10+</text>
 
       <rect x="204" y="294" width="94" height="34" rx="9" fill="#171a34" stroke="#a78bfa" stroke-opacity="0.45"/>
-      <text x="251" y="316" fill="#c4b5fd" text-anchor="middle">v1.2.0</text>
+      <text x="251" y="316" fill="#c4b5fd" text-anchor="middle">v1.5.0</text>
 
       <rect x="310" y="294" width="182" height="34" rx="9" fill="#241528" stroke="#f472b6" stroke-opacity="0.4"/>
       <text x="401" y="316" fill="#f9a8d4" text-anchor="middle">Client → Backend</text>

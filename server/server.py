@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""SEKOLAH DUMPER - backend server.
-
-PRIVATE. File ini nyimpen API key penjual dan TIDAK boleh dibagikan ke user.
-User cuma pegang client (../sekolah_dump.py) yang ngobrol ke server ini.
-
-Jalanin:  python3 server.py
-Config :  server_config.json (satu folder) atau env DORKMUX_API_KEY dkk.
-"""
+"""Sekolah Dumper — backend server v1.5.0 (private)."""
 from __future__ import annotations
 
 import os
@@ -51,7 +44,7 @@ DEFAULT_CONFIG = {
     "query_param": "query",
     "health_path": "/",
     "developer": "ollie",
-    "version": "1.2.0",
+    "version": "1.5.0",
     "dev_username": "developer",
     "dev_password": "ganti-password-developer",
     "daily_tokens": 2,
@@ -166,7 +159,9 @@ def init_db() -> None:
             );
             """
         )
-        dev = conn.execute("SELECT username FROM users WHERE role='developer' LIMIT 1").fetchone()
+        dev = conn.execute(
+            "SELECT username, password_hash FROM users WHERE role='developer' LIMIT 1"
+        ).fetchone()
         if not dev:
             uname = str(CFG["dev_username"]).strip() or "developer"
             conn.execute(
@@ -174,10 +169,10 @@ def init_db() -> None:
                 (uname, hash_password(str(CFG["dev_password"])), "developer", 0, "", _now_iso()),
             )
             log.info("Akun developer dibuat: %s", uname)
-        elif os.environ.get("SEKOLAH_DEV_PASSWORD"):
+        elif not verify_password(str(CFG["dev_password"]), dev["password_hash"]):
             conn.execute("UPDATE users SET password_hash=? WHERE username=?",
                          (hash_password(str(CFG["dev_password"])), dev["username"]))
-            log.info("Password developer disinkronkan dari env")
+            log.info("Password developer disinkronkan dari config")
 
 
 def get_user(username: str):
@@ -418,14 +413,22 @@ def fetch_upstream(npsn: str):
     url = upstream_url(CFG["dump_path"]) + "?" + params
     req = urllib.request.Request(url, headers={"Accept": "application/json",
                                                "User-Agent": f"sekolah-dumper-server/{CFG['version']}"})
-    try:
-        with urllib.request.urlopen(req, timeout=int(CFG["upstream_timeout"])) as resp:
-            status = resp.status
-            raw = resp.read()
-    except urllib.error.HTTPError as e:
-        status = e.code
-        raw = e.read()
-    except (urllib.error.URLError, TimeoutError, OSError):
+    status, raw = 0, b""
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=int(CFG["upstream_timeout"])) as resp:
+                status = resp.status
+                raw = resp.read()
+        except urllib.error.HTTPError as e:
+            status = e.code
+            raw = e.read()
+        except (urllib.error.URLError, TimeoutError, OSError):
+            status, raw = 0, b""
+        if status and status < 500:
+            break
+        if attempt == 0:
+            time.sleep(1.5)
+    if status == 0:
         raise UpstreamError("Server penjual tidak merespons / tidak bisa dihubungi. Tunggu dulu, jangan spam.")
     try:
         body = json.loads(raw.decode("utf-8")) if raw else None
@@ -452,7 +455,7 @@ def fetch_upstream(npsn: str):
 
 # ------------------------------ HTTP ---------------------------------------
 class Handler(BaseHTTPRequestHandler):
-    server_version = "SekolahDumpServer/1.2"
+    server_version = "SekolahDumpServer/1.5"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
@@ -805,14 +808,22 @@ class Handler(BaseHTTPRequestHandler):
 
 
 # ------------------------------ MAIN ---------------------------------------
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 def main() -> None:
     init_db()
     if not str(CFG["api_key"]).strip():
         print("[SERVER] PERINGATAN: api_key kosong. Isi di server_config.json atau env DORKMUX_API_KEY.")
-    httpd = ThreadingHTTPServer((str(CFG["bind"]), int(CFG["port"])), Handler)
+    try:
+        httpd = Server((str(CFG["bind"]), int(CFG["port"])), Handler)
+    except OSError as exc:
+        print(f"[SERVER] Gagal bind {CFG['bind']}:{CFG['port']} ({exc}).", file=sys.stderr)
+        sys.exit(1)
     log.info("Server start di http://%s:%s (v%s)", CFG["bind"], CFG["port"], CFG["version"])
     print(f"[SERVER] Sekolah Dumper backend jalan di http://{CFG['bind']}:{CFG['port']} (v{CFG['version']})")
-    print("[SERVER] API key cuma ada di server ini. Client user tidak pegang key.")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
