@@ -261,7 +261,7 @@ def _ensure_deps() -> None:
 _ensure_deps()
 
 import requests  # noqa: E402
-from rich.console import Console  # noqa: E402
+from rich.console import Console, Group  # noqa: E402
 from rich.live import Live  # noqa: E402
 from rich.markup import escape  # noqa: E402
 from rich.panel import Panel  # noqa: E402
@@ -461,7 +461,7 @@ atexit.register(EYE.stop)
 
 
 def _ascii_eye_lines():
-    """Tiga baris eye ASCII buat banner (kosong kalau mode GPU/off)."""
+    """Baris eye ASCII buat banner (kosong kalau mode GPU/off)."""
     if not EYE.ascii:
         return []
     try:
@@ -469,6 +469,17 @@ def _ascii_eye_lines():
         return ascii_eye.eye_lines(ascii_eye.mode_for_state(EYE.state_mode))
     except Exception:
         return []
+
+
+def _ascii_live_frame(state: str, elapsed: float, progress: float | None = None):
+    """Frame eye ASCII beranimasi buat Rich Live (None kalau bukan mode ASCII)."""
+    if not EYE.ascii:
+        return None
+    try:
+        from eye import ascii_eye
+        return ascii_eye.live_text(state, elapsed, progress)
+    except Exception:
+        return None
 
 
 # ------------------------------ CONNECTION ----------------------------------
@@ -506,26 +517,63 @@ def _tunnel_urls() -> list[str]:
     return urls
 
 
+def _ensure_local_server_config(sdir: Path) -> bool:
+    """Pastikan server punya config. Salin dari instalasi lain dulu, lalu example."""
+    cfg = sdir / "server_config.json"
+    if cfg.is_file():
+        return True
+    candidates: list[Path] = []
+    for d in _server_dirs():
+        if d.resolve() != sdir.resolve():
+            candidates.append(d / "server_config.json")
+    try:
+        for child in Path.home().iterdir():
+            if child.is_dir():
+                candidates.append(child / "server" / "server_config.json")
+    except OSError:
+        pass
+    for cand in candidates:
+        try:
+            if cand.is_file() and cand.resolve() != cfg.resolve():
+                shutil.copy2(cand, cfg)
+                log.info("Config server disalin dari %s", cand)
+                return True
+        except OSError:
+            continue
+    example = sdir / "server_config.example.json"
+    if example.is_file():
+        try:
+            shutil.copy2(example, cfg)
+            log.info("Config server dibuat dari example: %s", cfg)
+            return True
+        except OSError:
+            return False
+    return False
+
+
 def _start_local_server() -> bool:
     for sdir in _server_dirs():
         script = sdir / "server.py"
-        if script.is_file() and (sdir / "server_config.json").is_file():
+        if script.is_file():
             try:
+                _ensure_local_server_config(sdir)
                 logs = sdir / "logs"
                 logs.mkdir(parents=True, exist_ok=True)
                 out = open(logs / "server.log", "a", encoding="utf-8")
-                subprocess.Popen(
+                proc = subprocess.Popen(
                     [sys.executable, str(script)],
                     cwd=str(sdir), stdin=subprocess.DEVNULL,
                     stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
                 )
                 out.close()
-                for _ in range(24):
+                for _ in range(32):
+                    if proc.poll() is not None:
+                        break
                     if _probe("http://127.0.0.1:8080", 1.0):
                         return True
                     time.sleep(0.25)
             except OSError:
-                return False
+                continue
     return False
 
 
@@ -559,7 +607,9 @@ def _live_call(label: str, fn, minimum: float = 0.3):
     with Live(console=console, transient=True, refresh_per_second=20) as live:
         while result.empty():
             elapsed = time.time() - start
-            live.update(Spinner("dots2", text=Text(f" {label}  {elapsed:.1f}s", style="cyan")))
+            spinner = Spinner("dots2", text=Text(f" {label}  {elapsed:.1f}s", style="cyan"))
+            frame = _ascii_live_frame("scan", elapsed)
+            live.update(Group(frame, Text(""), spinner) if frame is not None else spinner)
             time.sleep(0.05)
         if time.time() - start < minimum:
             time.sleep(minimum - (time.time() - start))
@@ -714,7 +764,7 @@ LOGO = (
 
 
 def render_banner() -> None:
-    if EYE.ascii and console.width >= 60:
+    if EYE.ascii and console.width >= 50:
         for line in _ascii_eye_lines():
             console.print(line, justify="center")
         console.print()
@@ -930,7 +980,9 @@ def run_dump(npsn: str) -> dict:
                 if elapsed - last_eye >= 0.12:
                     last_eye = elapsed
                     EYE.event("fracture", progress=min(0.9, elapsed / 4.0))
-                live.update(Spinner("dots2", text=Text(f" Mengambil data  {elapsed:.1f}s", style="cyan")))
+                spinner = Spinner("dots2", text=Text(f" Mengambil data  {elapsed:.1f}s", style="cyan"))
+                frame = _ascii_live_frame("fracture", elapsed, min(0.95, elapsed / 4.0))
+                live.update(Group(frame, Text(""), spinner) if frame is not None else spinner)
                 time.sleep(0.05)
     except KeyboardInterrupt:
         EYE.event("breathe")

@@ -288,7 +288,7 @@ Sejak v1.6.0 tool ini punya maskot: animasi **mata ASCII 3D** dari engine [Shatt
 **Dua lapis tampilan:**
 
 - **GPU companion** (`eye/companion.py`) — window pygame + ModernGL, jalan di desktop. Proses terpisah; kalau mati, terminal tidak terganggu.
-- **ASCII fallback** (`eye/ascii_eye.py`) — animasi mata buka-kedip saat boot + eye kecil di banner. Dipakai otomatis di Termux, SSH, Linux tanpa layar, atau kalau modul visual tidak ada. Nol dependensi tambahan.
+- **ASCII fallback** (`eye/ascii_eye.py`) — eye 3D prosedural di terminal: sklera bercahaya, iris berlapis, pupil, specular highlight, kedip alami, retakan, pecahan kaca, mode crimson/glitch. Tampil di banner, splash boot, dan beranimasi selama scan/dump. Dipakai otomatis di Termux, SSH, Linux tanpa layar, atau kalau modul visual tidak ada. Nol dependensi tambahan.
 
 State dikirim lewat file `~/.sekolah_dump/eye_state.json` (ditulis atomik oleh `sekolah_dump.py`).
 
@@ -325,6 +325,7 @@ Kontrol window eye (mode `full`): `F` fullscreen · `Esc`/`Q` tutup.
 | Layar berantakan di Windows CMD | Pakai Windows Terminal atau PowerShell, atau set `SEKOLAH_NO_ANIM=1`. |
 | Error koneksi / timeout | Client otomatis scan backend lokal + tunnel dan bisa nyalakan server lokal sendiri. Kalau tetap gagal, masukkan URL server saat diminta. Log: `~/.sekolah_dump/logs/activity.log`. |
 | Eye 3D tidak muncul di desktop | Cek `~/.sekolah_dump/logs/eye.log`. Coba `pip install -r requirements-eye.txt`, lalu jalankan dengan `SEKOLAH_EYE=mini` (CMD: `set SEKOLAH_EYE=mini`). Kalau GPU/OpenGL tidak didukung, otomatis pakai eye ASCII. |
+| Tidak terhubung ke server | Tool menyalakan server lokal otomatis dari folder `server/`. Kalau `server_config.json` belum ada, client menyalin config dari instalasi lain di home; kalau tidak ketemu, dibuat dari `server_config.example.json` — isi `api_key` di file itu biar dump jalan. Cek log server di `server/logs/server.log`. |
 | Eye bikin lemot di laptop kentang | Pakai `SEKOLAH_EYE=off` atau `"eye": "off"` di config, atau turunkan `SEKOLAH_EYE_LITE=0.25`. |
 | Eye tidak perlu di Termux / SSH | Biarin `auto` — otomatis ASCII, nol instalasi berat. |
 
