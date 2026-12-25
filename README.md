@@ -67,8 +67,8 @@ Semua platform: ambil filenya, lalu jalankan dengan Python.
 ```bash
 pkg update -y && pkg upgrade -y
 pkg install -y python git
-git clone https://github.com/hanifhanifpranaja/Sekolah-V1.git
-cd Sekolah-V1
+git clone https://github.com/xaxanx72/Dump-Scool.git
+cd Dump-Scool
 python sekolah_dump.py
 ```
 
@@ -90,8 +90,8 @@ sudo pacman -S --noconfirm python python-pip git
 # Fedora
 sudo dnf install -y python3 python3-pip git
 
-git clone https://github.com/hanifhanifpranaja/Sekolah-V1.git
-cd Sekolah-V1
+git clone https://github.com/xaxanx72/Dump-Scool.git
+cd Dump-Scool
 python3 sekolah_dump.py
 ```
 
@@ -101,8 +101,8 @@ python3 sekolah_dump.py
 # Homebrew (kalau belum punya): https://brew.sh
 brew install python git
 
-git clone https://github.com/hanifhanifpranaja/Sekolah-V1.git
-cd Sekolah-V1
+git clone https://github.com/xaxanx72/Dump-Scool.git
+cd Dump-Scool
 python3 sekolah_dump.py
 ```
 
@@ -113,8 +113,8 @@ python3 sekolah_dump.py
 3. Buka **CMD** atau **PowerShell**:
 
 ```cmd
-git clone https://github.com/hanifhanifpranaja/Sekolah-V1.git
-cd Sekolah-V1
+git clone https://github.com/xaxanx72/Dump-Scool.git
+cd Dump-Scool
 python sekolah_dump.py
 ```
 
@@ -279,7 +279,7 @@ Folder lain di `~/.sekolah_dump/`:
 ## 📁 Struktur Project
 
 ```text
-Sekolah-V1/
+Dump-Scool/
 ├── sekolah_dump.py        # aplikasi client (jalankan ini)
 ├── requirements.txt       # dependensi runtime
 ├── assets/
