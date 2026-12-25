@@ -14,3 +14,9 @@ logs/
 dumps/
 __pycache__/
 *.pyc
+
+# --- EYE RUNTIME ---
+world_cache.npz
+eye_state.json
+eye_state.json.tmp
+eye_deps_failed

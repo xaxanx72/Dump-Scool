@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Sekolah Dumper — client CLI v1.5.0."""
+"""Sekolah Dumper — client CLI v1.6.0."""
 from __future__ import annotations
 
+import atexit
 import csv
 import getpass
 import importlib.util
@@ -17,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 
-CLIENT_VERSION = "1.5.0"
+CLIENT_VERSION = "1.6.0"
 
 
 def _now() -> str:
@@ -105,12 +106,117 @@ def _install_log(msg: str) -> None:
         pass
 
 
+# ------------------------------ EYE DEPS ------------------------------------
+EYE_MODULES = (
+    ("numpy", "numpy"),
+    ("scipy", "scipy"),
+    ("PIL", "Pillow"),
+    ("pygame", "pygame"),
+    ("moderngl", "moderngl"),
+)
+EYE_REQ_FILE = Path(__file__).resolve().parent / "requirements-eye.txt"
+EYE_FAIL_MARKER = BASE_DIR / "eye_deps_failed"
+
+
+def _is_termux() -> bool:
+    return "TERMUX_VERSION" in os.environ or "com.termux" in os.environ.get("PREFIX", "")
+
+
+def _has_display() -> bool:
+    if sys.platform.startswith(("win", "darwin")):
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _configured_eye_mode() -> str:
+    env = os.environ.get("SEKOLAH_EYE", "").strip().lower()
+    if env in ("auto", "mini", "full", "ascii", "off"):
+        return env
+    try:
+        raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and raw.get("eye"):
+            return str(raw["eye"]).strip().lower()
+    except (OSError, ValueError):
+        pass
+    return "auto"
+
+
+def _eye_gpu_eligible() -> bool:
+    if _is_termux() or not _has_display():
+        return False
+    if _configured_eye_mode() in ("off", "ascii"):
+        return False
+    return True
+
+
+def _eye_missing_pkgs() -> list[str]:
+    return [pkg for mod, pkg in EYE_MODULES if importlib.util.find_spec(mod) is None]
+
+
+def _eye_pip_install(missing: list[str], logf) -> int:
+    base = [sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check"]
+    if EYE_REQ_FILE.is_file():
+        base += ["-r", str(EYE_REQ_FILE)]
+    else:
+        base += missing
+    rc = _run_install("Memasang modul visual 3D...", base, logf)
+    if rc != 0:
+        rc = _run_install("Coba ulang --break-system-packages...",
+                          base + ["--break-system-packages"], logf)
+    return rc
+
+
+def _ensure_eye_deps() -> None:
+    """Siapkan modul GPU eye di desktop. Gagal bukan masalah — fallback ASCII."""
+    if not _eye_gpu_eligible():
+        return
+    missing = _eye_missing_pkgs()
+    if not missing or EYE_FAIL_MARKER.exists():
+        return
+    _install_log("Modul visual 3D belum ada: " + ", ".join(missing))
+    _setup_header()
+    _setup_box("SETUP VISUAL 3D (OPSIONAL)", [
+        f"Paket  : {', '.join(missing)}",
+        f"Python : {sys.executable} ({sys.version.split()[0]})",
+        f"Log    : {INSTALL_LOG}",
+        "Gagal? Tool tetap jalan pakai eye ASCII.",
+    ])
+    print()
+    with open(INSTALL_LOG, "a", encoding="utf-8") as logf:
+        _install_log("Install eye: " + ", ".join(missing))
+        rc = _eye_pip_install(missing, logf)
+    print()
+    if rc != 0:
+        _install_log(f"Install modul visual gagal (exit {rc}) — fallback ASCII")
+        try:
+            EYE_FAIL_MARKER.write_text(f"{_now()} exit={rc}\n", encoding="utf-8")
+        except OSError:
+            pass
+        _setup_box("VISUAL 3D DILEWATI", [
+            "Modul visual belum siap — eye ASCII tetap aktif.",
+            "Coba pasang manual kapan-kapan:",
+            f"  {sys.executable} -m pip install -r {EYE_REQ_FILE.name}",
+            f"Hapus penanda gagal buat coba lagi: {EYE_FAIL_MARKER}",
+        ], _RED)
+        print()
+        return
+    _install_log("Install modul visual selesai: " + ", ".join(missing))
+    _setup_box("VISUAL 3D SIAP", [
+        f"Paket : {', '.join(missing)}",
+        "Status: OK — eye 3D aktif.",
+    ], _G)
+    print()
+    if _ANIM:
+        time.sleep(0.5)
+
+
 def _ensure_deps() -> None:
     missing = [
         pkg for mod, pkg in (("requests", "requests"), ("rich", "rich"))
         if importlib.util.find_spec(mod) is None
     ]
     if not missing:
+        _ensure_eye_deps()
         return
     _install_log("Dependensi belum ada: " + ", ".join(missing))
     _setup_header()
@@ -166,11 +272,14 @@ from rich.text import Text  # noqa: E402
 
 # ------------------------------ CONFIG --------------------------------------
 DEFAULT_CONFIG = {
-    "config_version": 4,
+    "config_version": 5,
     "server_url": "http://127.0.0.1:8080",
     "preview_rows": 25,
     "timeout": 120,
+    "eye": "auto",
 }
+
+_EYE_MODES = ("auto", "mini", "full", "ascii", "off")
 
 
 def _as_int(value, fallback: int, minimum: int = 1) -> int:
@@ -192,6 +301,8 @@ def _load_config() -> dict:
         except (OSError, ValueError):
             _install_log("config.json rusak, pakai default")
     for key in DEFAULT_CONFIG:
+        if key == "config_version":
+            continue
         if key in file_cfg:
             cfg[key] = file_cfg[key]
     for key, env in (("server_url", "SEKOLAH_SERVER_URL"),):
@@ -199,9 +310,16 @@ def _load_config() -> dict:
             cfg[key] = os.environ[env]
     cfg["preview_rows"] = _as_int(cfg.get("preview_rows"), 25)
     cfg["timeout"] = _as_int(cfg.get("timeout"), 120)
+    eye_mode = str(cfg.get("eye") or "auto").strip().lower()
+    if eye_mode not in _EYE_MODES:
+        eye_mode = "auto"
+    cfg["eye"] = eye_mode
     cfg["server_url"] = str(cfg.get("server_url") or DEFAULT_CONFIG["server_url"]).strip().rstrip("/")
     if not existed or file_cfg.get("config_version") != DEFAULT_CONFIG["config_version"]:
         _save_config(cfg)
+    eye_env = os.environ.get("SEKOLAH_EYE", "").strip().lower()
+    if eye_env in _EYE_MODES:
+        cfg["eye"] = eye_env
     return cfg
 
 
@@ -227,6 +345,130 @@ console = Console(highlight=False)
 ANIM = console.is_terminal and not os.environ.get("SEKOLAH_NO_ANIM")
 
 SESSION = {"token": None, "user": None}
+
+
+# ------------------------------ EYE BRIDGE ----------------------------------
+EYE_STATE_PATH = BASE_DIR / "eye_state.json"
+EYE_DIR = Path(__file__).resolve().parent / "eye"
+
+
+class EyeBridge:
+    """Jembatan ke companion eye GPU + fallback ASCII.
+
+    Mode (config `eye`):
+      auto   -> GPU mini kalau semua modul + display ada, kalau tidak ASCII
+      mini   -> paksa GPU mini (fallback ASCII kalau gagal)
+      full   -> paksa GPU 540x960 (fallback ASCII kalau gagal)
+      ascii  -> paksa eye ASCII di terminal
+      off    -> matikan total
+    """
+
+    def __init__(self) -> None:
+        self.mode = str(CFG.get("eye") or "auto")
+        self.proc = None
+        self.gpu = False
+        self.ascii = False
+        self.started = False
+        self.state_mode = "breathe"
+        self.seq = 0
+
+    def _gpu_ready(self) -> bool:
+        if self.mode in ("ascii", "off"):
+            return False
+        if _is_termux() or not _has_display():
+            return False
+        if not (EYE_DIR / "companion.py").is_file():
+            return False
+        return all(importlib.util.find_spec(mod) for mod, _ in EYE_MODULES)
+
+    def start(self) -> None:
+        if self.started:
+            return
+        self.started = True
+        if self.mode == "off" or not console.is_terminal:
+            return
+        if os.environ.get("SEKOLAH_NO_ANIM") and self.mode == "auto":
+            return
+        if self._gpu_ready():
+            try:
+                cmd = [sys.executable, str(EYE_DIR / "companion.py"),
+                       "--state", str(EYE_STATE_PATH),
+                       "--parent-pid", str(os.getpid()),
+                       "--size", "full" if self.mode == "full" else "mini"]
+                kwargs = {"stdin": subprocess.DEVNULL,
+                          "stdout": subprocess.DEVNULL,
+                          "stderr": subprocess.DEVNULL}
+                if os.name == "nt":
+                    kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                self.proc = subprocess.Popen(cmd, **kwargs)
+                self.gpu = True
+                log.info("Eye companion GPU dijalankan (%s)", self.mode)
+            except OSError as exc:
+                log.warning("Gagal menjalankan eye companion: %s", exc)
+                self.proc = None
+        if self.proc is None:
+            self.ascii = True
+        self._write("boot", event="start")
+
+    def _check_proc(self) -> None:
+        if self.gpu and self.proc is not None and self.proc.poll() is not None:
+            log.info("Eye companion berhenti (exit %s) — pindah ke eye ASCII", self.proc.returncode)
+            self.gpu = False
+            self.proc = None
+            self.ascii = True
+
+    def event(self, mode: str, progress: float | None = None, event: str | None = None) -> None:
+        self.state_mode = mode
+        if not self.started or self.mode == "off":
+            return
+        self._check_proc()
+        self._write(mode, progress=progress, event=event)
+
+    def _write(self, mode: str, progress: float | None = None, event: str | None = None) -> None:
+        if not self.gpu or self.proc is None or self.proc.poll() is not None:
+            return
+        self.seq += 1
+        payload = {"seq": self.seq, "mode": mode, "progress": progress,
+                   "event": event, "ts": time.time()}
+        try:
+            tmp = EYE_STATE_PATH.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload), encoding="utf-8")
+            os.replace(tmp, EYE_STATE_PATH)
+        except OSError:
+            pass
+
+    def stop(self) -> None:
+        if self.proc is not None:
+            self.state_mode = "shutdown"
+            self._write("shutdown", event="exit")
+            try:
+                self.proc.wait(timeout=1.5)
+            except Exception:
+                try:
+                    self.proc.terminate()
+                    self.proc.wait(timeout=1.0)
+                except Exception:
+                    try:
+                        self.proc.kill()
+                    except Exception:
+                        pass
+            self.proc = None
+        self.gpu = False
+
+
+EYE = EyeBridge()
+atexit.register(EYE.stop)
+
+
+def _ascii_eye_lines():
+    """Tiga baris eye ASCII buat banner (kosong kalau mode GPU/off)."""
+    if not EYE.ascii:
+        return []
+    try:
+        from eye import ascii_eye
+        return ascii_eye.eye_lines(ascii_eye.mode_for_state(EYE.state_mode))
+    except Exception:
+        return []
 
 
 # ------------------------------ CONNECTION ----------------------------------
@@ -349,8 +591,10 @@ def ensure_connection() -> bool:
     first = True
     while True:
         if first:
+            EYE.event("scan")
             ok = _live_call("Memeriksa koneksi backend", lambda: _probe(CFG["server_url"], 3.0))
             if ok:
+                EYE.event("breathe")
                 return True
             if _start_local_server():
                 CFG["server_url"] = "http://127.0.0.1:8080"
@@ -364,6 +608,7 @@ def ensure_connection() -> bool:
                     CFG["server_url"] = url
                     _save_config(CFG)
                     console.print(f"[bold green]● Terhubung ke[/] [bold]{escape(url)}[/]")
+                    EYE.event("breathe")
                     return True
             first = False
         console.print(Panel(
@@ -380,6 +625,7 @@ def ensure_connection() -> bool:
             _save_config(CFG)
         if _live_call("Memeriksa koneksi backend", lambda: _probe(CFG["server_url"], 3.0)):
             console.print(f"[bold green]● Terhubung ke[/] [bold]{escape(CFG['server_url'])}[/]")
+            EYE.event("breathe")
             return True
 
 
@@ -468,6 +714,10 @@ LOGO = (
 
 
 def render_banner() -> None:
+    if EYE.ascii and console.width >= 60:
+        for line in _ascii_eye_lines():
+            console.print(line, justify="center")
+        console.print()
     console.print(Text(LOGO, style="bold cyan"), justify="center")
     console.print(Text(f"DUMPER  ·  NPSN EDITION  ·  v{CLIENT_VERSION}", style="bold white"), justify="center")
     console.print()
@@ -497,6 +747,7 @@ def render_header(me: dict) -> None:
 
 
 def show_maintenance(maint) -> None:
+    EYE.event("closed")
     if isinstance(maint, dict):
         reason = str(maint.get("reason") or maint.get("default_reason") or "").strip()
     else:
@@ -520,6 +771,7 @@ def render_announcement(me: dict) -> None:
 
 # ------------------------------ AUTH ----------------------------------------
 def register_flow() -> bool:
+    EYE.event("scan")
     clear()
     render_banner()
     console.print(Panel("Buat akun baru.", border_style="magenta", title="[bold magenta]DAFTAR[/]",
@@ -547,10 +799,12 @@ def register_flow() -> bool:
     resp = _live_call("Mendaftarkan akun",
                       lambda: api_call("POST", "/api/register", {"username": username, "password": pw1}, timeout=25))
     if not resp.get("ok"):
+        EYE.event("glitch")
         console.print(Panel(escape(str(resp.get("message") or "Pendaftaran gagal.")),
                             border_style="red", title="[bold red]DAFTAR GAGAL[/]", title_align="left"))
         pause()
         return False
+    EYE.event("breathe")
     SESSION["token"] = resp.get("token")
     SESSION["user"] = resp.get("user") or {"username": username, "role": "user", "tokens": 0}
     log.info("Registrasi user baru: %s", username)
@@ -564,6 +818,7 @@ def register_flow() -> bool:
 
 
 def login_flow() -> bool:
+    EYE.event("scan")
     clear()
     render_banner()
     console.print(Panel("Masuk ke akun kamu.", border_style="cyan", title="[bold cyan]LOGIN[/]",
@@ -576,12 +831,14 @@ def login_flow() -> bool:
         code = resp.get("code")
         title = "AKUN DIBLOKIR" if code == "banned" else "LOGIN GAGAL"
         msg = str(resp.get("message") or "Username atau password salah.")
+        EYE.event("glitch")
         console.print(Panel(escape(msg), border_style="red", title=f"[bold red]{title}[/]", title_align="left"))
         log.warning("Login gagal username=%r code=%s", username, code)
         pause()
         return False
     SESSION["token"] = resp.get("token")
     SESSION["user"] = resp.get("user") or {}
+    EYE.event("breathe")
     log.info("Login berhasil: %s (%s)", username, SESSION["user"].get("role"))
     console.print(Panel(f"[bold green]LOGIN BERHASIL[/]\nHalo, [bold]{escape(username)}[/].",
                         border_style="green", title_align="left"))
@@ -592,6 +849,7 @@ def login_flow() -> bool:
 
 def auth_flow():
     while True:
+        EYE.event("breathe")
         clear()
         render_banner()
         console.print(Panel("Dump data sekolah lewat NPSN.\n[dim]2 token gratis per hari · reset 00:00[/]",
@@ -653,20 +911,32 @@ def run_dump(npsn: str) -> dict:
     Thread(target=lambda: result.put(api_call("POST", "/api/dump", {"npsn": npsn},
                                               timeout=int(CFG["timeout"]))), daemon=True).start()
     start = time.time()
+    EYE.event("fracture", progress=0.0)
+    last_eye = 0.0
     if not ANIM:
         console.print("[cyan]Mengambil data sekolah...[/]")
         while result.empty():
+            elapsed = time.time() - start
+            if elapsed - last_eye >= 0.2:
+                last_eye = elapsed
+                EYE.event("fracture", progress=min(0.9, elapsed / 4.0))
             time.sleep(0.05)
+        EYE.event("fracture", progress=1.0)
         return result.get()
     try:
         with Live(console=console, transient=True, refresh_per_second=20) as live:
             while result.empty():
                 elapsed = time.time() - start
+                if elapsed - last_eye >= 0.12:
+                    last_eye = elapsed
+                    EYE.event("fracture", progress=min(0.9, elapsed / 4.0))
                 live.update(Spinner("dots2", text=Text(f" Mengambil data  {elapsed:.1f}s", style="cyan")))
                 time.sleep(0.05)
     except KeyboardInterrupt:
+        EYE.event("breathe")
         return {"ok": False, "code": "interrupted",
                 "message": "Dibatalkan. Token tetap dicek di server."}
+    EYE.event("fracture", progress=1.0)
     return result.get()
 
 
@@ -798,6 +1068,7 @@ def dump_flow(username: str, npsn: str, me: dict):
                             title_align="left"))
     resp = run_dump(npsn)
     if resp.get("ok"):
+        EYE.event("shatter", event="success")
         render_school(resp.get("result"), npsn)
         if not is_dev:
             console.print(f"[dim]Token terpakai 1 · sisa {resp.get('tokens')}/{resp.get('daily_tokens')}[/]")
@@ -824,21 +1095,25 @@ def dump_flow(username: str, npsn: str, me: dict):
         pause()
         return "exit"
     if code == "interrupted":
+        EYE.event("breathe")
         console.print(Panel(escape(str(resp.get("message") or "Dibatalkan.")),
                             border_style="yellow", title="[bold yellow]DIBATALKAN[/]", title_align="left"))
         pause()
         return None
     if code == "no_token":
+        EYE.event("crimson")
         console.print(Panel(escape(str(resp.get("message") or "Token harian habis.")),
                             border_style="red", title="[bold red]TOKEN HABIS[/]", title_align="left"))
         pause()
         return None
     if code == "network":
+        EYE.event("glitch")
         console.print(Panel(escape(str(resp.get("message") or "Cek koneksi.")),
                             border_style="red", title="[bold red]TIDAK TERHUBUNG[/]", title_align="left"))
         pause()
         return None
     if code in ("not_found", "api_error"):
+        EYE.event("glitch")
         title = "TIDAK DITEMUKAN" if code == "not_found" else "GAGAL AMBIL DATA"
         color = "yellow" if code == "not_found" else "red"
         body = escape(str(resp.get("message") or "Gagal mengambil data."))
@@ -849,6 +1124,7 @@ def dump_flow(username: str, npsn: str, me: dict):
                             title=f"[bold {color}]{title}[/]", title_align="left"))
         pause()
         return None
+    EYE.event("glitch")
     console.print(Panel(escape(str(resp.get("message") or "Terjadi kesalahan.")),
                         border_style="red", title="[bold red]GAGAL[/]", title_align="left"))
     pause()
@@ -1124,6 +1400,7 @@ def user_loop(username: str) -> None:
             pause()
             end_session()
             return
+        EYE.event("breathe")
         clear()
         render_header(me)
         render_announcement(me)
@@ -1165,25 +1442,35 @@ def user_loop(username: str) -> None:
 
 def main() -> None:
     log.info("Client start (v%s) -> %s", CLIENT_VERSION, CFG["server_url"])
-    if not CFG["server_url"]:
-        console.print(Panel("server_url kosong. Isi di config.json atau env SEKOLAH_SERVER_URL.",
-                            border_style="red", title="[bold red]KONFIGURASI[/]", title_align="left"))
-        return
+    EYE.start()
     try:
-        if not ensure_connection():
+        if EYE.ascii:
+            try:
+                from eye import ascii_eye
+                ascii_eye.splash(console, enabled=ANIM)
+            except Exception:
+                pass
+        if not CFG["server_url"]:
+            console.print(Panel("server_url kosong. Isi di config.json atau env SEKOLAH_SERVER_URL.",
+                                border_style="red", title="[bold red]KONFIGURASI[/]", title_align="left"))
             return
-        while True:
-            username = auth_flow()
-            if username is None:
-                clear()
-                console.print(Panel("Sampai jumpa.", border_style="cyan"))
+        try:
+            if not ensure_connection():
                 return
-            user_loop(username)
-    except KeyboardInterrupt:
-        console.print("\n[dim]Keluar...[/]")
-    except Exception:
-        log.exception("Error tak terduga di loop utama")
-        console.print(f"[bold red]Terjadi kesalahan. Cek log: {escape(str(ACTIVITY_LOG))}[/]")
+            while True:
+                username = auth_flow()
+                if username is None:
+                    clear()
+                    console.print(Panel("Sampai jumpa.", border_style="cyan"))
+                    return
+                user_loop(username)
+        except KeyboardInterrupt:
+            console.print("\n[dim]Keluar...[/]")
+        except Exception:
+            log.exception("Error tak terduga di loop utama")
+            console.print(f"[bold red]Terjadi kesalahan. Cek log: {escape(str(ACTIVITY_LOG))}[/]")
+    finally:
+        EYE.stop()
 
 
 if __name__ == "__main__":

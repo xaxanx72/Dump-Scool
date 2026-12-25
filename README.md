@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#-fitur"><img alt="Version" src="https://img.shields.io/badge/version-1.5.0-7c3aed?style=for-the-badge"></a>
+  <a href="#-fitur"><img alt="Version" src="https://img.shields.io/badge/version-1.6.0-7c3aed?style=for-the-badge"></a>
   <a href="#-kebutuhan"><img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-0ea5e9?style=for-the-badge&logo=python&logoColor=white"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Termux%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge"></a>
@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>CLI toolkit buat dump data sekolah lewat NPSN — jalan di Termux, Linux, macOS, dan Windows.</b><br>
-  Token harian · refund otomatis · auto-save JSON + CSV · tampilan terminal berwarna.
+  Token harian · refund otomatis · auto-save JSON + CSV · tampilan terminal berwarna · eye 3D yang bereaksi.
 </p>
 
 <p align="center">
@@ -22,6 +22,7 @@
   <a href="#-konfigurasi">Konfigurasi</a> ·
   <a href="#-cara-pakai">Cara Pakai</a> ·
   <a href="#-hasil-dump">Hasil Dump</a> ·
+  <a href="#-eye-3d-opsional">Eye 3D</a> ·
   <a href="#-troubleshooting">Troubleshooting</a>
 </p>
 
@@ -45,6 +46,7 @@ Tool ini cukup dijalankan pakai **Python 3.10 atau lebih baru** — tidak perlu 
 - **Auto-save hasil** — hasil dump sukses tersimpan lengkap sebagai `.json` + `.csv`.
 - **Auto-install dependensi** — percobaan pertama jalan otomatis menyiapkan `requests` dan `rich`.
 - **Tampilan ASCII** — banner, tabel berwarna, spinner, status koneksi, info token.
+- **Eye 3D yang bereaksi** — window mungil animasi mata ASCII 3D yang ikut bereaksi pas login, dump, sukses, error, token habis, dan maintenance. Di Termux/SSH otomatis jatuh ke eye ASCII terminal.
 - **Lintas platform** — Termux, CMD/PowerShell Windows, terminal Linux, macOS.
 
 ## 📦 Kebutuhan
@@ -56,7 +58,7 @@ Tool ini cukup dijalankan pakai **Python 3.10 atau lebih baru** — tidak perlu 
 | `pip` | Tersedia (dipakai untuk auto-install dependensi) |
 | Terminal | Termux, CMD/PowerShell, bash, zsh |
 
-> Run pertama bakal otomatis install `requests` dan `rich`. Log instalasi ada di `~/.sekolah_dump/logs/install.log`.
+> Run pertama bakal otomatis install `requests` dan `rich`. Di desktop (Windows/macOS/Linux berlayar) tool juga memasang modul eye 3D (`numpy scipy Pillow pygame moderngl`) — kalau gagal, tool tetap jalan pakai eye ASCII. Log instalasi ada di `~/.sekolah_dump/logs/install.log`.
 
 ## 🚀 Instalasi
 
@@ -165,10 +167,11 @@ Isi file:
 
 ```json
 {
-  "config_version": 4,
+  "config_version": 5,
   "server_url": "https://alamat-server",
   "preview_rows": 25,
-  "timeout": 120
+  "timeout": 120,
+  "eye": "auto"
 }
 ```
 
@@ -177,6 +180,7 @@ Isi file:
 | `server_url` | `http://127.0.0.1:8080` | Alamat backend (otomatis dicari ulang kalau mati) |
 | `preview_rows` | `25` | Jumlah baris tabel yang tampil di layar |
 | `timeout` | `120` | Timeout request dump (detik) |
+| `eye` | `auto` | Mode eye 3D: `auto` / `mini` / `full` / `ascii` / `off` |
 
 Env tambahan:
 
@@ -185,6 +189,7 @@ Env tambahan:
 | `SEKOLAH_SERVER_URL` | Override alamat backend |
 | `SEKOLAH_DUMP_HOME` | Ganti folder data (config, log, hasil dump) |
 | `SEKOLAH_NO_ANIM` | Matikan animasi spinner |
+| `SEKOLAH_EYE` | Override mode eye (`auto`, `mini`, `full`, `ascii`, `off`) |
 
 ## 🎮 Cara Pakai
 
@@ -260,7 +265,51 @@ Folder lain di `~/.sekolah_dump/`:
 | `config.json` | Konfigurasi client |
 | `logs/activity.log` | Riwayat aktivitas dan error |
 | `logs/install.log` | Log auto-install dependensi |
+| `logs/eye.log` | Log window eye companion (kalau ada masalah) |
+| `eye_state.json` | State eye yang lagi aktif (dibaca companion) |
+| `world_cache.npz` | Cache dunia 3D (dibuat sekali, otomatis) |
 | `dumps/` | Semua hasil dump |
+
+## 👁️ Eye 3D (opsional)
+
+Sejak v1.6.0 tool ini punya maskot: animasi **mata ASCII 3D** dari engine [Shattered ASCII Eye](https://github.com/Deathmetal-1/shattered-ascii-eye) (© @larpmde, MIT — salinan lisensi ada di `eye/LICENSE-shattered-ascii-eye`). Window mungil 9:16 muncul di pojok kanan atas dan bereaksi sama aktivitas terminal:
+
+| Aksi di terminal | Reaksi mata |
+|---|---|
+| Buka tool / menu utama | Mata terbuka, melirik, kedip alami |
+| Login / daftar akun / scan server | Mode scan — mata melirik lebih cepat |
+| Mengambil data dump | Retakan kaca merambat mengikuti progress |
+| Dump sukses | Pecah total + terbang ke canyon gotik sebentar, lalu tenang lagi |
+| Token habis | Tint merah — crimson code tear |
+| Error / gagal koneksi | Glitch merah singkat |
+| Maintenance | Kelopak nutup rapat |
+| Keluar tool | Mata menutup perlahan |
+
+**Dua lapis tampilan:**
+
+- **GPU companion** (`eye/companion.py`) — window pygame + ModernGL, jalan di desktop. Proses terpisah; kalau mati, terminal tidak terganggu.
+- **ASCII fallback** (`eye/ascii_eye.py`) — animasi mata buka-kedip saat boot + eye kecil di banner. Dipakai otomatis di Termux, SSH, Linux tanpa layar, atau kalau modul visual tidak ada. Nol dependensi tambahan.
+
+State dikirim lewat file `~/.sekolah_dump/eye_state.json` (ditulis atomik oleh `sekolah_dump.py`).
+
+**Mode eye** (`eye` di `config.json` atau env `SEKOLAH_EYE`):
+
+| Mode | Arti |
+|---|---|
+| `auto` | Default — GPU mini kalau modul + layar ada, kalau tidak ASCII |
+| `mini` | Paksa window GPU kecil 270×480 (pojok kanan atas) |
+| `full` | Paksa window GPU besar 540×960; tombol `F` buat fullscreen |
+| `ascii` | Paksa eye ASCII terminal (tanpa GPU) |
+| `off` | Matikan eye total |
+
+**Dependensi visual:**
+
+- Windows / macOS / Linux desktop: otomatis dipasang saat run pertama dari `requirements-eye.txt` (`numpy scipy Pillow pygame moderngl`). Instal manual kalau mau: `pip install -r requirements-eye.txt`.
+- Termux / SSH / server headless: tidak perlu — otomatis pakai eye ASCII.
+- Kalau instalasi modul gagal, tool tetap jalan normal dengan eye ASCII. Hapus `~/.sekolah_dump/eye_deps_failed` lalu jalankan ulang buat coba pasang lagi.
+- Kinerja: mode mini otomatis memakai profil lite (kepadatan partikel ~45%). Atur manual lewat env `SEKOLAH_EYE_LITE` (0.08–1.0). Cache dunia: `~/.sekolah_dump/world_cache.npz` (dibuat sekali, ~beberapa detik).
+
+Kontrol window eye (mode `full`): `F` fullscreen · `Esc`/`Q` tutup.
 
 ## 🧯 Troubleshooting
 
@@ -275,13 +324,23 @@ Folder lain di `~/.sekolah_dump/`:
 | Token habis padahal belum dipakai | Token reset jam 00:00 waktu server. Cek pakai `i` / `token`. |
 | Layar berantakan di Windows CMD | Pakai Windows Terminal atau PowerShell, atau set `SEKOLAH_NO_ANIM=1`. |
 | Error koneksi / timeout | Client otomatis scan backend lokal + tunnel dan bisa nyalakan server lokal sendiri. Kalau tetap gagal, masukkan URL server saat diminta. Log: `~/.sekolah_dump/logs/activity.log`. |
+| Eye 3D tidak muncul di desktop | Cek `~/.sekolah_dump/logs/eye.log`. Coba `pip install -r requirements-eye.txt`, lalu jalankan dengan `SEKOLAH_EYE=mini` (CMD: `set SEKOLAH_EYE=mini`). Kalau GPU/OpenGL tidak didukung, otomatis pakai eye ASCII. |
+| Eye bikin lemot di laptop kentang | Pakai `SEKOLAH_EYE=off` atau `"eye": "off"` di config, atau turunkan `SEKOLAH_EYE_LITE=0.25`. |
+| Eye tidak perlu di Termux / SSH | Biarin `auto` — otomatis ASCII, nol instalasi berat. |
 
 ## 📁 Struktur Project
 
 ```text
 Dump-Scool/
 ├── sekolah_dump.py        # aplikasi client (jalankan ini)
-├── requirements.txt       # dependensi runtime
+├── requirements.txt       # dependensi inti (requests, rich)
+├── requirements-eye.txt   # modul visual eye 3D (opsional, desktop)
+├── eye/
+│   ├── companion.py       # window eye GPU + pembaca eye_state.json
+│   ├── ascii_eye.py       # fallback eye ASCII terminal
+│   ├── shattered_eye_ultra.py, eye_core.py, world_gen.py,
+│   │   ascii_butterflies.py, sfx_synth.py   # engine @larpmde (MIT)
+│   └── LICENSE-shattered-ascii-eye
 ├── assets/
 │   ├── banner.svg         # banner README
 │   └── preview.svg        # preview tampilan terminal
@@ -293,3 +352,5 @@ Dump-Scool/
 ## 📄 License
 
 [MIT](LICENSE) © 2026 olltaterfx
+
+Engine eye 3D di folder `eye/` berasal dari [Deathmetal-1/shattered-ascii-eye](https://github.com/Deathmetal-1/shattered-ascii-eye) © 2026 @larpmde, lisensi MIT (`eye/LICENSE-shattered-ascii-eye`).

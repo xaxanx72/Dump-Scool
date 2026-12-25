@@ -1,0 +1,9 @@
+# Modul visual 3D — window eye companion (opsional, desktop saja).
+# Di Termux / SSH / Linux tanpa layar tidak perlu: tool otomatis pakai
+# fallback eye ASCII di terminal (lihat eye/ascii_eye.py).
+# Install manual:  pip install -r requirements-eye.txt
+numpy>=1.26.0
+scipy>=1.11.0
+Pillow>=10.0.0
+pygame>=2.5.0
+moderngl>=5.10.0
