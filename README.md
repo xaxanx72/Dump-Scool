@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#-fitur"><img alt="Version" src="https://img.shields.io/badge/version-1.6.0-7c3aed?style=for-the-badge"></a>
+  <a href="#-fitur"><img alt="Version" src="https://img.shields.io/badge/version-1.7.0-7c3aed?style=for-the-badge"></a>
   <a href="#-kebutuhan"><img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-0ea5e9?style=for-the-badge&logo=python&logoColor=white"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Termux%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge"></a>
@@ -46,6 +46,7 @@ Tool ini cukup dijalankan pakai **Python 3.10 atau lebih baru** — tidak perlu 
 - **Auto-save hasil** — hasil dump sukses tersimpan lengkap sebagai `.json` + `.csv`.
 - **Auto-install dependensi** — percobaan pertama jalan otomatis menyiapkan `requests` dan `rich`.
 - **Tampilan ASCII** — banner, tabel berwarna, spinner, status koneksi, info token.
+- **OSINT / Doxing Toolkit** — menu gelap tanpa login: username hunter 19 platform, email & phone intel, NIK parser, domain/IP recon, Google dork, leak finder, GitHub recon, dox pack. ASCII & warna menu sendiri.
 - **Eye 3D yang bereaksi** — window mungil animasi mata ASCII 3D yang ikut bereaksi pas login, dump, sukses, error, token habis, dan maintenance. Di Termux/SSH otomatis jatuh ke eye ASCII terminal.
 - **Lintas platform** — Termux, CMD/PowerShell Windows, terminal Linux, macOS.
 
@@ -191,6 +192,25 @@ Env tambahan:
 | `SEKOLAH_NO_ANIM` | Matikan animasi spinner |
 | `SEKOLAH_EYE` | Override mode eye (`auto`, `mini`, `full`, `ascii`, `off`) |
 
+## 🕵️ OSINT / Doxing Toolkit
+
+Menu gelap tanpa login, jalan mandiri tanpa server. Bisa dibuka dari layar awal (pilih `3`) atau dari prompt utama setelah login (ketik `osint`, `doxing`, atau `dll`). ASCII banner-nya beda sendiri (hijau-magenta `GHOST INTEL`). Bisa juga langsung: `python3 osint_tools.py`.
+
+| # | Tool | Isi |
+|---|---|---|
+| 1 | Username Hunter | Cek 19 platform paralel: GitHub, GitLab, Reddit, Telegram, YouTube, TikTok, Pastebin, HackerNews, Codeforces, LeetCode, Roblox, Steam, Keybase, Medium, Dev.to, Pinterest, SoundCloud, HuggingFace, Docker Hub |
+| 2 | Email Intel | MX/SPF/DMARC via DoH, Gravatar + profil, GitHub user & commit by email, dork jejak email |
+| 3 | Phone OSINT | Normalisasi 08/+62, operator prefix Indonesia, link WhatsApp/Truecaller/GetContact, jejak publik |
+| 4 | NIK Doxer | Parse NIK 16 digit: provinsi/kab/kec (wilayah.id), tanggal lahir, umur, gender, zodiak |
+| 5 | Domain Recon | DNS (A/AAAA/NS/MX/TXT via DoH), RDAP whois, TLS cert, HTTP fingerprint + tech, subdomain crt.sh, port scan |
+| 6 | IP Recon | Geo ip-api, reverse DNS, port scan |
+| 7 | Google Dork | 8 preset (login panel, file sensitif, config leak, index of, dll) + custom query |
+| 8 | Leak / Paste Finder | Cari jejak di Pastebin, Paste.ee, Rentry, Gist, ControlC, Ghostbin, Trello, Notion, Google Docs |
+| 9 | Dox Pack | Auto-detect email / phone / NIK / username → jalanin tool terkait sekaligus + leak search |
+| 10 | GitHub Recon | Profil lengkap, repo + bintang, org, SSH public key, email dari commit publik (commit API) |
+
+Hasil tiap pencarian otomatis disimpan ke `~/.sekolah_dump/osint/*.json`. Contoh: `osint_username_<nama>_<tanggal>.json`.
+
 ## 🎮 Cara Pakai
 
 ### 1. Jalankan tool
@@ -209,6 +229,7 @@ Di layar awal muncul pilihan:
 |---|---|
 | `1` | Login ke akun yang sudah ada |
 | `2` | Daftar akun baru |
+| `3` / `osint` / `doxing` / `dll` | Buka OSINT / Doxing Toolkit (tanpa login) |
 | `0` | Keluar |
 
 Tidak punya akun? pilih `2`, isi username dan password, lalu otomatis masuk. Aturan akun: username 3–20 karakter (huruf, angka, titik, underscore, strip), password minimal 4 karakter dan diketik dua kali.
@@ -220,6 +241,7 @@ Setelah login, kamu langsung masuk ke prompt perintah:
 | Input | Fungsi |
 |---|---|
 | `20310443` | Dump data sekolah — ketik **NPSN 8 digit** |
+| `osint` / `doxing` / `dll` | Buka OSINT / Doxing Toolkit |
 | `i` / `info` / `token` | Lihat info akun dan sisa token hari ini |
 | `0` / `exit` / `logout` / `q` / `keluar` | Logout |
 
@@ -288,7 +310,7 @@ Sejak v1.6.0 tool ini punya maskot: animasi **mata ASCII 3D** dari engine [Shatt
 **Dua lapis tampilan:**
 
 - **GPU companion** (`eye/companion.py`) — window pygame + ModernGL, jalan di desktop. Proses terpisah; kalau mati, terminal tidak terganggu.
-- **ASCII fallback** (`eye/ascii_eye.py`) — eye 3D prosedural di terminal: sklera bercahaya, iris berlapis, pupil, specular highlight, kedip alami, retakan, pecahan kaca, mode crimson/glitch. Tampil di banner, splash boot, dan beranimasi selama scan/dump. Dipakai otomatis di Termux, SSH, Linux tanpa layar, atau kalau modul visual tidak ada. Nol dependensi tambahan.
+- **ASCII fallback** (`eye/ascii_eye.py`) — panel mata asli dari `eye/preview.png` repo Shattered ASCII Eye di-render truecolor half-block di terminal: kedip + saccade alami, mode scan, retakan merambat sesuai progress, pecahan kaca penuh, crimson/glitch. Tampil di banner, splash boot, dan beranimasi selama scan/dump. Dipakai otomatis di Termux, SSH, Linux tanpa layar, atau kalau modul visual tidak ada. Nol dependensi tambahan.
 
 State dikirim lewat file `~/.sekolah_dump/eye_state.json` (ditulis atomik oleh `sekolah_dump.py`).
 
@@ -336,9 +358,12 @@ Dump-Scool/
 ├── sekolah_dump.py        # aplikasi client (jalankan ini)
 ├── requirements.txt       # dependensi inti (requests, rich)
 ├── requirements-eye.txt   # modul visual eye 3D (opsional, desktop)
+├── osint_tools.py         # menu OSINT / Doxing Toolkit
 ├── eye/
 │   ├── companion.py       # window eye GPU + pembaca eye_state.json
-│   ├── ascii_eye.py       # fallback eye ASCII terminal
+│   ├── ascii_eye.py       # fallback eye ASCII terminal (panel asli preview.png)
+│   ├── eye_data.py        # data piksel eye (dari preview.png @larpmde)
+│   ├── preview.png        # preview asli repo Shattered ASCII Eye
 │   ├── shattered_eye_ultra.py, eye_core.py, world_gen.py,
 │   │   ascii_butterflies.py, sfx_synth.py   # engine @larpmde (MIT)
 │   └── LICENSE-shattered-ascii-eye

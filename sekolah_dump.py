@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sekolah Dumper — client CLI v1.6.0."""
+"""Sekolah Dumper — client CLI v1.7.0."""
 from __future__ import annotations
 
 import atexit
@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 
-CLIENT_VERSION = "1.6.0"
+CLIENT_VERSION = "1.7.0"
 
 
 def _now() -> str:
@@ -909,8 +909,9 @@ def auth_flow():
         menu.add_column()
         menu.add_row("1", "Login")
         menu.add_row("2", "Daftar akun baru")
+        menu.add_row("3", "[bold magenta]OSINT / Doxing[/] [dim](no login)[/]")
         menu.add_row("0", "Keluar")
-        console.print(Panel(menu, border_style="cyan", padding=(0, 2), width=42))
+        console.print(Panel(menu, border_style="cyan", padding=(0, 2), width=46))
         choice = ask_line("Pilih")
         if _EOF:
             return None
@@ -920,11 +921,37 @@ def auth_flow():
         elif choice == "2":
             if register_flow():
                 return SESSION["user"].get("username")
+        elif choice in ("3", "osint", "doxing", "dll", "ghost"):
+            open_osint_menu()
+            continue
         elif choice in ("0", "q", "exit", "keluar"):
             return None
         elif choice:
             console.print("[red]Pilihan tidak dikenal.[/]")
             time.sleep(0.4)
+
+
+def open_osint_menu() -> None:
+    try:
+        import osint_tools
+    except Exception as exc:  # noqa: BLE001
+        console.print(Panel(f"OSINT toolkit gagal dimuat: {escape(str(exc))}",
+                            border_style="red", title="[bold red]ERROR[/]", title_align="left"))
+        pause()
+        return
+
+    def _eye(event: str) -> None:
+        try:
+            EYE.event(event)
+        except Exception:  # noqa: BLE001
+            pass
+
+    EYE.event("scan")
+    try:
+        osint_tools.run_osint_menu(eye_event=_eye, console=console)
+    except KeyboardInterrupt:
+        pass
+    EYE.event("breathe")
 
 
 # ------------------------------ DUMP ----------------------------------------
@@ -1421,7 +1448,7 @@ def dev_menu(username: str) -> None:
 
 
 # ------------------------------ MAIN LOOP -----------------------------------
-HELP_TEXT = "Ketik NPSN 8 digit · i = info token · 9 = menu developer · 0 = logout"
+HELP_TEXT = "Ketik NPSN 8 digit · osint = OSINT/Doxing · i = info token · 9 = menu developer · 0 = logout"
 
 
 def user_loop(username: str) -> None:
@@ -1470,6 +1497,9 @@ def user_loop(username: str) -> None:
         if low in ("0", "exit", "logout", "q", "keluar"):
             end_session()
             return
+        if low in ("osint", "doxing", "dll", "ghost"):
+            open_osint_menu()
+            continue
         if low in ("i", "info", "token"):
             token_info(me)
             continue
