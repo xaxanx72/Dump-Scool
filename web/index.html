@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SEKOLAH DUMPER · GHOST INTEL WEB</title>
+  <meta name="theme-color" content="#05080a">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2305080a'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2339ff88' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%2339ff88'/%3E%3C/svg%3E">
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <span class="brand-ring"></span>
+          <span class="brand-core"></span>
+        </div>
+        <div class="brand-text">
+          <strong>SEKOLAH<span>DUMPER</span></strong>
+          <small>GHOST INTEL WEB</small>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-ico">◉</span><span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="osint">
+          <span class="nav-ico">◎</span><span>OSINT / Doxing</span><em>10</em>
+        </button>
+        <button class="nav-item" data-view="school">
+          <span class="nav-ico">▤</span><span>Sekolah Dump</span>
+        </button>
+        <button class="nav-item" data-view="forge">
+          <span class="nav-ico">⚙</span><span>Forge</span>
+        </button>
+        <button class="nav-item" data-view="history">
+          <span class="nav-ico">◷</span><span>Riwayat</span><em id="nav-history-count">0</em>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="status-row">
+          <span class="pulse" id="side-pulse"></span>
+          <span id="side-status">Menghubungkan...</span>
+        </div>
+        <div class="side-meta">v<span id="side-version">-</span> · localhost</div>
+        <div class="side-quote">"tiga mata, satu bench"</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">
+          <span class="crumb-root">BENCH</span>
+          <span class="crumb-sep">/</span>
+          <span class="crumb-cur" id="crumb-current">DASHBOARD</span>
+        </div>
+        <div class="topbar-right">
+          <div class="chip" id="chip-backend"><span class="dot"></span>Backend</div>
+          <div class="chip chip-ok"><span class="dot"></span>Localhost</div>
+          <div class="clock" id="clock">--:--:--</div>
+        </div>
+      </header>
+
+      <!-- ============================ DASHBOARD ============================ -->
+      <section class="view active" id="view-dashboard">
+        <div class="hero">
+          <div class="hero-eye">
+            <div class="eye-frame">
+              <canvas id="eye-canvas" width="32" height="28"></canvas>
+              <div class="eye-scanline"></div>
+              <div class="eye-corners"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="eye-caption">
+              <span class="eye-state" id="eye-state">OPEN · BREATHE</span>
+              <span class="eye-sub" id="eye-sub">mata ngawasi bench</span>
+            </div>
+          </div>
+          <div class="hero-copy">
+            <div class="eyebrow">SEKOLAH DUMPER · v1.9.0</div>
+            <h1>Semua tool dalam <span class="grad">satu bench</span>.</h1>
+            <p>
+              OSINT toolkit, dump sekolah, forge, dan riwayat — di satu dashboard lokal.
+              Mata di kiri ikut reaksi: scan pas tool jalan, pecah pas sukses, merah pas error.
+            </p>
+            <div class="hero-actions">
+              <button class="btn btn-primary" data-goto="osint">Buka OSINT Toolkit</button>
+              <button class="btn btn-ghost" data-goto="school">Coba Sekolah Dump</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-card">
+            <span class="stat-label">OSINT Tools</span>
+            <strong class="stat-value" id="stat-tools">10</strong>
+            <span class="stat-sub">aktif · tanpa login</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Riwayat Tersimpan</span>
+            <strong class="stat-value" id="stat-history">0</strong>
+            <span class="stat-sub">~/.sekolah_dump/osint</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Backend Sekolah</span>
+            <strong class="stat-value" id="stat-backend">...</strong>
+            <span class="stat-sub" id="stat-backend-sub">cek koneksi</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Mode</span>
+            <strong class="stat-value accent-magenta">LOCAL</strong>
+            <span class="stat-sub">localhost only</span>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Quick Launch</h2>
+              <span class="panel-tag">OSINT</span>
+            </div>
+            <div class="quick-grid" id="quick-grid"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Aktivitas Terakhir</h2>
+              <button class="link-btn" data-goto="history">lihat semua →</button>
+            </div>
+            <div class="recent-list" id="recent-list">
+              <div class="empty-soft">Belum ada riwayat. Jalankan satu tool dulu.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== OSINT ============================== -->
+      <section class="view" id="view-osint">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow magenta">GHOST INTEL · NO LOGIN</div>
+            <h1>OSINT / Doxing <span class="grad-green">Toolkit</span></h1>
+            <p>Pilih tool, masukin target, tekan jalankan. Output tampil live di terminal panel dan otomatis kesimpan.</p>
+          </div>
+          <div class="ghost-badge">
+            <span class="ghost-eye"></span>
+            <div><strong>GHOST INTEL</strong><small>dork · dox · recon · leak</small></div>
+          </div>
+        </div>
+
+        <div class="tool-grid" id="tool-grid"></div>
+
+        <div class="runner panel" id="runner">
+          <div class="runner-head">
+            <div class="runner-title">
+              <span class="runner-index" id="runner-index">00</span>
+              <div>
+                <h3 id="runner-title">Pilih tool di atas</h3>
+                <p id="runner-desc">Tool yang dipilih bakal jalan di sini.</p>
+              </div>
+            </div>
+            <span class="runner-tag" id="runner-tag">IDLE</span>
+          </div>
+          <div class="runner-form">
+            <input type="text" id="runner-input" class="input" placeholder="Target..." autocomplete="off" spellcheck="false" disabled>
+            <button class="btn btn-primary" id="runner-run" disabled>Jalankan</button>
+            <button class="btn btn-ghost" id="runner-clear" title="Bersihkan output">Clear</button>
+          </div>
+          <div class="terminal">
+            <div class="terminal-bar">
+              <span class="t-dot red"></span><span class="t-dot yellow"></span><span class="t-dot green"></span>
+              <span class="terminal-title" id="terminal-title">bench — output</span>
+              <div class="terminal-tools">
+                <button class="mini-btn" id="copy-output">Copy</button>
+                <button class="mini-btn" id="download-output">JSON</button>
+              </div>
+            </div>
+            <pre class="terminal-body" id="terminal-output"><span class="t-dim">// pilih tool lalu jalankan. output bakal muncul di sini.</span></pre>
+          </div>
+          <div class="runner-meta" id="runner-meta"></div>
+        </div>
+      </section>
+
+      <!-- ============================== SCHOOL ============================= -->
+      <section class="view" id="view-school">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">NPSN EDITION</div>
+            <h1>Sekolah <span class="grad-green">Dump</span></h1>
+            <p>Login pakai akun Sekolah Dumper, lalu ketik NPSN 8 digit. Web ini cuma nerusin ke backend lokal kamu.</p>
+          </div>
+        </div>
+
+        <div class="two-col school-cols">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Akun</h2>
+              <span class="panel-tag" id="school-user-badge">GUEST</span>
+            </div>
+            <form id="school-login-form" class="form-stack">
+              <label>Username
+                <input class="input" id="school-username" autocomplete="username" placeholder="username">
+              </label>
+              <label>Password
+                <input class="input" id="school-password" type="password" autocomplete="current-password" placeholder="password">
+              </label>
+              <div class="row-gap">
+                <button class="btn btn-primary" type="submit" id="school-login-btn">Login</button>
+                <button class="btn btn-ghost" type="button" id="school-register-btn">Register</button>
+                <button class="btn btn-ghost" type="button" id="school-logout-btn" hidden>Logout</button>
+              </div>
+              <div class="form-msg" id="school-login-msg"></div>
+            </form>
+            <div class="account-box" id="school-account" hidden>
+              <div><span>Login</span><strong id="school-acc-user">-</strong></div>
+              <div><span>Role</span><strong id="school-acc-role">-</strong></div>
+              <div><span>Token</span><strong id="school-acc-tokens">-</strong></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Dump NPSN</h2>
+              <span class="panel-tag">8 DIGIT</span>
+            </div>
+            <form id="school-dump-form" class="runner-form">
+              <input class="input" id="school-npsn" inputmode="numeric" maxlength="8" placeholder="contoh: 20310443" disabled>
+              <button class="btn btn-primary" type="submit" id="school-dump-btn" disabled>Dump</button>
+            </form>
+            <div class="form-msg" id="school-dump-msg"></div>
+          </div>
+        </div>
+
+        <div class="panel" id="school-result-panel" hidden>
+          <div class="panel-head">
+            <h2 id="school-result-title">Hasil</h2>
+            <button class="link-btn" id="school-result-copy">copy JSON</button>
+          </div>
+          <div id="school-result"></div>
+        </div>
+      </section>
+
+      <!-- =============================== FORGE ============================= -->
+      <section class="view" id="view-forge">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow magenta">UTILITY</div>
+            <h1>Forge <span class="grad">Tools</span></h1>
+            <p>Generator cepat yang jalan 100% di browser — NIK valid-format, password kuat, base64, hash.</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><h2>NIK Generator</h2><span class="panel-tag">16 DIGIT</span></div>
+            <div class="form-stack">
+              <label>Kode wilayah (prov + kab/kota)
+                <input class="input" id="forge-region" value="3171" maxlength="4" inputmode="numeric">
+              </label>
+              <div class="two-in-row">
+                <label>Tanggal lahir
+                  <input class="input" id="forge-birth" type="date" value="1998-05-17">
+                </label>
+                <label>Gender
+                  <select class="input" id="forge-gender">
+                    <option value="L">Laki-laki</option>
+                    <option value="P">Perempuan</option>
+                  </select>
+                </label>
+              </div>
+              <div class="row-gap">
+                <button class="btn btn-primary" id="forge-nik-gen">Generate</button>
+                <button class="btn btn-ghost" id="forge-nik-parse">Parse di OSINT</button>
+              </div>
+              <div class="forge-out" id="forge-nik-out">—</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>Password &amp; Encode</h2><span class="panel-tag">LOCAL</span></div>
+            <div class="form-stack">
+              <label>Panjang password
+                <input class="input" id="forge-pw-len" type="number" min="8" max="64" value="20">
+              </label>
+              <div class="row-gap">
+                <button class="btn btn-primary" id="forge-pw-gen">Generate Password</button>
+              </div>
+              <div class="forge-out mono" id="forge-pw-out">—</div>
+              <label>Base64 encode / decode
+                <input class="input" id="forge-b64" placeholder="ketik teks...">
+              </label>
+              <div class="row-gap">
+                <button class="btn btn-ghost" id="forge-b64-enc">Encode</button>
+                <button class="btn btn-ghost" id="forge-b64-dec">Decode</button>
+              </div>
+              <div class="forge-out mono" id="forge-b64-out">—</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== HISTORY ============================ -->
+      <section class="view" id="view-history">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">ARCHIVE</div>
+            <h1>Riwayat <span class="grad-green">OSINT</span></h1>
+            <p>Semua hasil tool yang kesimpan di folder OSINT lokal. Klik satu baris buat lihat JSON-nya.</p>
+          </div>
+          <button class="btn btn-ghost" id="history-refresh">Refresh</button>
+        </div>
+
+        <div class="two-col history-cols">
+          <div class="panel">
+            <div class="panel-head"><h2>File Tersimpan</h2><span class="panel-tag" id="history-tag">0 FILE</span></div>
+            <div class="history-list" id="history-list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2 id="history-view-title">Preview JSON</h2>
+              <button class="mini-btn" id="history-copy">Copy</button>
+            </div>
+            <pre class="json-view" id="history-view">// pilih file di kiri</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-wrap" id="toast-wrap"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
