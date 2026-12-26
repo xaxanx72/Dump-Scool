@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#-fitur"><img alt="Version" src="https://img.shields.io/badge/version-1.7.0-7c3aed?style=for-the-badge"></a>
+  <a href="#-fitur"><img alt="Version" src="https://img.shields.io/badge/version-1.8.0-7c3aed?style=for-the-badge"></a>
   <a href="#-kebutuhan"><img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-0ea5e9?style=for-the-badge&logo=python&logoColor=white"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Termux%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge"></a>
@@ -46,7 +46,7 @@ Tool ini cukup dijalankan pakai **Python 3.10 atau lebih baru** — tidak perlu 
 - **Auto-save hasil** — hasil dump sukses tersimpan lengkap sebagai `.json` + `.csv`.
 - **Auto-install dependensi** — percobaan pertama jalan otomatis menyiapkan `requests` dan `rich`.
 - **Tampilan ASCII** — banner, tabel berwarna, spinner, status koneksi, info token.
-- **OSINT / Doxing Toolkit** — menu gelap tanpa login: username hunter 19 platform, email & phone intel, NIK parser, domain/IP recon, Google dork, leak finder, GitHub recon, dox pack. ASCII & warna menu sendiri.
+- **OSINT / Doxing Toolkit** — menu gelap tanpa login: username hunter 19 platform, Email Stalker (combolist + akun turunan), Track Nomor (cek WhatsApp + combolist + email terkait), NIK parser, domain/IP recon + Shodan InternetDB, Google dork, leak finder, GitHub recon, dox pack. ASCII & warna menu sendiri.
 - **Eye 3D yang bereaksi** — window mungil animasi mata ASCII 3D yang ikut bereaksi pas login, dump, sukses, error, token habis, dan maintenance. Di Termux/SSH otomatis jatuh ke eye ASCII terminal.
 - **Lintas platform** — Termux, CMD/PowerShell Windows, terminal Linux, macOS.
 
@@ -199,14 +199,14 @@ Menu gelap tanpa login, jalan mandiri tanpa server. Bisa dibuka dari layar awal 
 | # | Tool | Isi |
 |---|---|---|
 | 1 | Username Hunter | Cek 19 platform paralel: GitHub, GitLab, Reddit, Telegram, YouTube, TikTok, Pastebin, HackerNews, Codeforces, LeetCode, Roblox, Steam, Keybase, Medium, Dev.to, Pinterest, SoundCloud, HuggingFace, Docker Hub |
-| 2 | Email Intel | MX/SPF/DMARC via DoH, Gravatar + profil, GitHub user & commit by email, dork jejak email |
-| 3 | Phone OSINT | Normalisasi 08/+62, operator prefix Indonesia, link WhatsApp/Truecaller/GetContact, jejak publik |
+| 2 | Email Stalker | MX/SPF/DMARC via DoH + deteksi provider (Google/Microsoft/Zoho/dll), disposable check, Gravatar + akun terhubung, GitHub user & commit by email, **combolist leak** (email + local-part), username turunan di 19 platform, dork 5 query |
+| 3 | Track Nomor | Normalisasi 08/+62, operator + wilayah kasar, **cek WhatsApp terdaftar/tidak**, link Truecaller/GetContact/Sync.me, **combolist leak** (nomor + ekstrak email terkait), dork sosmed + pastebin |
 | 4 | NIK Doxer | Parse NIK 16 digit: provinsi/kab/kec (wilayah.id), tanggal lahir, umur, gender, zodiak |
-| 5 | Domain Recon | DNS (A/AAAA/NS/MX/TXT via DoH), RDAP whois, TLS cert, HTTP fingerprint + tech, subdomain crt.sh, port scan |
-| 6 | IP Recon | Geo ip-api, reverse DNS, port scan |
+| 5 | Domain Recon | DNS (A/AAAA/NS/MX/TXT via DoH), RDAP whois, TLS cert, HTTP fingerprint + tech, subdomain crt.sh, port scan, Shodan InternetDB |
+| 6 | IP Recon | Geo ip-api, reverse DNS, port scan, **Shodan InternetDB** (port + hostname + tag + CVE/vuln) |
 | 7 | Google Dork | 8 preset (login panel, file sensitif, config leak, index of, dll) + custom query |
-| 8 | Leak / Paste Finder | Cari jejak di Pastebin, Paste.ee, Rentry, Gist, ControlC, Ghostbin, Trello, Notion, Google Docs |
-| 9 | Dox Pack | Auto-detect email / phone / NIK / username → jalanin tool terkait sekaligus + leak search |
+| 8 | Leak / Paste Finder | **Combolist Proxynova** + cari jejak di Pastebin, Paste.ee, Rentry, Gist, ControlC, Ghostbin, Trello, Notion, Google Docs |
+| 9 | Dox Pack | Auto-detect email / phone / NIK / username → jalanin tool terkait sekaligus + leak search (NIK ikut combolist + dork) |
 | 10 | GitHub Recon | Profil lengkap, repo + bintang, org, SSH public key, email dari commit publik (commit API) |
 
 Hasil tiap pencarian otomatis disimpan ke `~/.sekolah_dump/osint/*.json`. Contoh: `osint_username_<nama>_<tanggal>.json`.

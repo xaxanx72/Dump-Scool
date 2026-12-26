@@ -206,6 +206,64 @@ def _extract_username(text: str) -> str:
     return text.lstrip("@").split("?")[0]
 
 
+def comb_leak(query: str, limit: int = 25) -> dict:
+    """Cari query di API publik Proxynova comb (combolist leak)."""
+    q = query.strip()
+    if len(q) < 3:
+        return {"count": 0, "lines": []}
+    r = _get("https://api.proxynova.com/comb", params={"query": q}, timeout=14)
+    if r is None or r.status_code != 200:
+        return {"count": 0, "lines": []}
+    try:
+        d = r.json()
+    except ValueError:
+        return {"count": 0, "lines": []}
+    lines = [str(x) for x in (d.get("lines") or [])]
+    return {"count": int(d.get("count") or 0), "lines": lines[:limit]}
+
+
+def _print_comb(c: Console, query: str, res: dict) -> None:
+    count = int(res.get("count") or 0)
+    lines = res.get("lines") or []
+    if count <= 0 or not lines:
+        c.print(Panel(f"[dim]Tidak ada jejak combolist untuk[/] [bold]{escape(query)}[/]",
+                      border_style="bright_black", title="[bold]COMBOLIST LEAK[/]", title_align="left"))
+        return
+    body = "\n".join(escape(ln) for ln in lines)
+    title = f"[bold red]COMBOLIST LEAK — {count} HIT[/]"
+    c.print(Panel(body, border_style="red", title=title, title_align="left",
+                  subtitle=f"[dim]{escape(query)}[/]"))
+
+
+def _shodan_internetdb(ip: str) -> dict:
+    r = _get(f"https://internetdb.shodan.io/{ip}", timeout=8)
+    if r is None or r.status_code != 200:
+        return {}
+    try:
+        d = r.json()
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _phone_region(local: str) -> str:
+    """Tebakan wilayah dari prefix 4 digit (perkiraan kasar)."""
+    p = local[:4]
+    if p in ("0811", "0812", "0813", "0821", "0822", "0823", "0851", "0852", "0853"):
+        return "Jabodetabek / nasional (Telkomsel)"
+    if p in ("0814", "0815", "0816", "0855", "0856", "0857", "0858"):
+        return "Jabodetabek / nasional (Indosat)"
+    if p in ("0817", "0818", "0819", "0859", "0877", "0878"):
+        return "Jabodetabek / nasional (XL)"
+    if p in ("0831", "0832", "0833", "0838"):
+        return "Jabodetabek / nasional (Axis)"
+    if p in ("0895", "0896", "0897", "0898", "0899"):
+        return "Jabodetabek / nasional (Tri)"
+    if p.startswith("088"):
+        return "Jabodetabek / nasional (Smartfren)"
+    return "-"
+
+
 # ------------------------------ 1. username hunter --------------------------
 def _chk_github(u: str):
     r = _get(f"https://api.github.com/users/{u}", headers={"Accept": "application/vnd.github+json"})
@@ -483,15 +541,11 @@ PLATFORMS = (
 )
 
 
-def username_hunter(c: Console, username: str) -> dict:
-    u = _extract_username(username)
-    if not u or len(u) > 64 or not re.match(r"^[A-Za-z0-9_.\-]+$", u):
-        c.print(Panel("Username tidak valid.", border_style="red"))
-        return {}
-    c.print(f"[dim]Hunter {len(PLATFORMS)} platform untuk[/] [bold white]@{u}[/] [dim]...[/]")
+def hunt_username(u: str, platforms=PLATFORMS) -> tuple[dict, list[dict]]:
+    """Cek username di semua platform secara paralel (tanpa print)."""
     rows: dict[str, dict] = {}
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        futs = {pool.submit(fn, u): (name, url) for name, url, fn in PLATFORMS}
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        futs = {pool.submit(fn, u): (name, url) for name, url, fn in platforms}
         for fut in as_completed(futs):
             name, url = futs[fut]
             try:
@@ -499,17 +553,30 @@ def username_hunter(c: Console, username: str) -> dict:
             except Exception as exc:  # noqa: BLE001
                 found, detail = None, f"error {type(exc).__name__}"
             rows[name] = {"found": found, "detail": detail, "url": url.format(u)}
+    hits = []
+    for name, _, _ in platforms:
+        info = rows.get(name, {})
+        if info.get("found") is True:
+            hits.append({"platform": name, "url": info["url"], "detail": info.get("detail", "")})
+    return rows, hits
+
+
+def username_hunter(c: Console, username: str) -> dict:
+    u = _extract_username(username)
+    if not u or len(u) > 64 or not re.match(r"^[A-Za-z0-9_.\-]+$", u):
+        c.print(Panel("Username tidak valid.", border_style="red"))
+        return {}
+    c.print(f"[dim]Hunter {len(PLATFORMS)} platform untuk[/] [bold white]@{u}[/] [dim]...[/]")
+    rows, hits = hunt_username(u)
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="bold", no_wrap=True, width=12)
     grid.add_column(no_wrap=True, width=6)
     grid.add_column()
-    hits = []
     for name, _, _ in PLATFORMS:
         info = rows.get(name, {})
         found = info.get("found")
         if found is True:
             status = Text("HIT", style="bold green")
-            hits.append({"platform": name, "url": info["url"], "detail": info.get("detail", "")})
         elif found is False:
             status = Text("—", style="bright_black")
         else:
@@ -526,18 +593,45 @@ def username_hunter(c: Console, username: str) -> dict:
     return data
 
 
-# ------------------------------ 2. email intel ------------------------------
-def email_intel(c: Console, email: str) -> dict:
+# ------------------------------ 2. email stalker ----------------------------
+DISPOSABLE_HINTS = (
+    "mailinator", "guerrillamail", "10minutemail", "tempmail", "throwaway", "yopmail",
+    "sharklasers", "grr.la", "trashmail", "getnada", "dispostable", "maildrop",
+    "temp-mail", "fakeinbox", "mintemail", "mohmal", "emailondeck", "spamgourmet",
+    "mailnesia", "tempr.email", "dropmail", "inboxkitten",
+)
+
+MX_PROVIDERS = (
+    ("google", "Google Workspace / Gmail"), ("googlemail", "Google Workspace / Gmail"),
+    ("outlook", "Microsoft 365 / Outlook"), ("protection.outlook", "Microsoft 365"),
+    ("zoho", "Zoho Mail"), ("yahoodns", "Yahoo Mail"), ("yandex", "Yandex Mail"),
+    ("proton", "Proton Mail"), ("icloud", "iCloud Mail"), ("apple", "iCloud Mail"),
+    ("cloudflare", "Cloudflare Email Routing"), ("improvmx", "ImprovMX"),
+    ("mailgun", "Mailgun"), ("sendgrid", "SendGrid"), ("mimecast", "Mimecast"),
+    ("barracuda", "Barracuda"), ("pphosted", "Proofpoint"),
+)
+
+
+def _mx_provider(hosts: list[tuple[int, str]]) -> str:
+    joined = " ".join(h.lower() for _, h in hosts)
+    for needle, name in MX_PROVIDERS:
+        if needle in joined:
+            return name
+    return ""
+
+
+def email_stalker(c: Console, email: str) -> dict:
     email = email.strip().lower()
     if not re.match(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$", email):
         c.print(Panel("Format email tidak valid.", border_style="red"))
         return {}
     local, domain = email.rsplit("@", 1)
-    data: dict = {"email": email, "domain": domain}
+    data: dict = {"email": email, "domain": domain, "local": local}
 
     grid = Table.grid(padding=(0, 2))
-    grid.add_column(style="bold spring_green1", width=14)
+    grid.add_column(style="bold spring_green1", width=16)
     grid.add_column()
+    grid.add_row("Email", email)
     grid.add_row("Local part", local)
     grid.add_row("Domain", domain)
 
@@ -547,17 +641,26 @@ def email_intel(c: Console, email: str) -> dict:
     data["mx"] = mx_hosts
     if mx_hosts:
         grid.add_row("MX", "\n".join(f"{p:>3} {h}" for p, h in mx_hosts))
+        provider = _mx_provider(mx_hosts)
+        if provider:
+            grid.add_row("Provider", f"[bold green]{provider}[/]")
+            data["mail_provider"] = provider
     else:
         grid.add_row("MX", "[yellow]tidak ketemu / DoH gagal[/]")
+
+    disposable = any(h in domain for h in DISPOSABLE_HINTS)
+    if disposable:
+        grid.add_row("Disposable", "[bold red]YA — domain email sekali pakai[/]")
+    data["disposable"] = disposable
 
     txt = _doh(domain, "TXT")
     txts = [str(a.get("data", "")).strip('"') for a in txt]
     spf = [t for t in txts if t.lower().startswith("v=spf")]
     dmarc = [str(a.get("data", "")).strip('"') for a in _doh(f"_dmarc.{domain}", "TXT")]
     if spf:
-        grid.add_row("SPF", spf[0])
+        grid.add_row("SPF", spf[0][:160])
     if dmarc:
-        grid.add_row("DMARC", dmarc[0][:100])
+        grid.add_row("DMARC", dmarc[0][:140])
     data["spf"] = spf
     data["dmarc"] = dmarc
 
@@ -570,11 +673,22 @@ def email_intel(c: Console, email: str) -> dict:
         except ValueError:
             entry = {}
         if entry:
-            grid.add_row("Gravatar", f"[green]ADA[/] · {entry.get('displayName') or '-'} · {entry.get('profileUrl') or ''}")
+            grid.add_row("Gravatar", f"[bold green]ADA[/] · {entry.get('displayName') or '-'} · {entry.get('profileUrl') or ''}")
             data["gravatar"] = {"displayName": entry.get("displayName"), "profileUrl": entry.get("profileUrl"),
                                 "aboutMe": entry.get("aboutMe"), "accounts": entry.get("accounts")}
             if entry.get("aboutMe"):
-                grid.add_row("Bio", str(entry.get("aboutMe"))[:160])
+                grid.add_row("Bio", str(entry.get("aboutMe"))[:180])
+            accs = entry.get("accounts") or []
+            if accs:
+                links = []
+                for a in accs[:15]:
+                    if isinstance(a, dict):
+                        label = a.get("shortname") or a.get("domain") or "akun"
+                        uname = a.get("username") or a.get("display") or ""
+                        url = a.get("url") or ""
+                        links.append(f"{label}: {uname} {url}".strip())
+                if links:
+                    grid.add_row("Akun Gravatar", "\n".join(links[:12])[:500])
         else:
             grid.add_row("Gravatar", "[dim]tidak ada[/]")
     else:
@@ -620,36 +734,88 @@ def email_intel(c: Console, email: str) -> dict:
              "url": it.get("html_url")}
             for it in gh_commits[:15]
         ]
-    c.print(Panel(grid, border_style="spring_green3", title="[bold spring_green1]EMAIL INTEL[/]", title_align="left"))
+    c.print(Panel(grid, border_style="spring_green3",
+                  title="[bold spring_green1]EMAIL STALKER[/]", title_align="left"))
+
+    # Combolist leak: email persis + local-part (cari email lain / password yang pakai nama ini)
+    comb_email = comb_leak(email, limit=30)
+    data["comb_email"] = comb_email
+    _print_comb(c, email, comb_email)
+    comb_local = {}
+    if len(local) >= 4 and re.match(r"^[A-Za-z0-9_.\-]+$", local):
+        comb_local = comb_leak(local, limit=20)
+        data["comb_local"] = comb_local
+        _print_comb(c, local, comb_local)
+
+    # Username turunan dari local-part
+    derived = re.sub(r"[^A-Za-z0-9_.\-]", "", local)
+    if 3 <= len(derived) <= 32:
+        _, hits = hunt_username(derived)
+        data["derived_username"] = derived
+        data["derived_hits"] = hits
+        if hits:
+            lines = "\n".join(f"{h['platform']}: {h['url']}" + (f"  ({h['detail']})" if h.get("detail") else "")
+                              for h in hits)
+            c.print(Panel(lines, border_style="green",
+                          title=f"[bold green]USERNAME TURUNAN @{derived} ({len(hits)} HIT)[/]",
+                          title_align="left"))
 
     queries = [
         f'"{email}"',
         f'"{email}" site:pastebin.com',
         f'"{email}" site:github.com',
-        f'"{email}" (password OR leak OR dump)',
+        f'"{email}" (password OR leak OR dump OR bocor)',
+        f'"{email}" site:facebook.com',
     ]
     found: list[dict] = []
-    for q in queries:
-        res = ddg_search(q, limit=5)
-        for item in res:
-            if item.get("url"):
-                item["query"] = q
-                found.append(item)
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futs = {pool.submit(ddg_search, q, 5): q for q in queries}
+        for fut in as_completed(futs):
+            q = futs[fut]
+            try:
+                res = fut.result()
+            except Exception:  # noqa: BLE001
+                continue
+            for item in res:
+                if item.get("url"):
+                    item["query"] = q
+                    found.append(item)
     seen, uniq = set(), []
     for item in found:
         if item["url"] not in seen:
             seen.add(item["url"])
             uniq.append(item)
     data["dorks"] = uniq
-    _print_results(c, uniq[:12], "DORK / INDEX PUBLIK")
+    _print_results(c, uniq[:15], "DORK / INDEX PUBLIK")
     path = _save("email", email, data)
     if path:
         c.print(f"[dim]Tersimpan: {path}[/]")
     return data
 
 
-# ------------------------------ 3. phone OSINT -------------------------------
-def phone_osint(c: Console, raw: str) -> dict:
+# alias biar pemanggil lama tetap jalan
+def email_intel(c: Console, email: str) -> dict:
+    return email_stalker(c, email)
+
+
+# ------------------------------ 3. track nomor ------------------------------
+def _wa_registered(intl: str) -> bool | None:
+    """Cek nomor terdaftar WhatsApp via halaman api.whatsapp.com (tanpa login)."""
+    r = _get(f"https://api.whatsapp.com/send?phone={intl}", timeout=10)
+    if r is None:
+        return None
+    if r.status_code != 200:
+        return None
+    # Nomor valid diformat "+62 812-3456-7890" (EN: Chat on WhatsApp with,
+    # ID: Ngobrol di WhatsApp dengan); nomor ngawur ditampilkan mentah.
+    if re.search(r"(?:Chat on WhatsApp with|Ngobrol di WhatsApp dengan)\s*\+", r.text):
+        return True
+    if re.search(r"(?:Chat on WhatsApp with|Ngobrol di WhatsApp dengan)\s*\d", r.text):
+        return False
+    return None
+
+
+def track_nomer(c: Console, raw: str) -> dict:
     digits = re.sub(r"\D", "", raw)
     if digits.startswith("62"):
         local = "0" + digits[2:]
@@ -661,36 +827,99 @@ def phone_osint(c: Console, raw: str) -> dict:
         c.print(Panel("Nomor HP Indonesia tidak valid (contoh 0812xxxxxxxx).", border_style="red"))
         return {}
     intl = "62" + local[1:]
+    intl_plus = "+" + intl
     prefix4 = local[:4]
     operator = PHONE_PREFIX.get(prefix4, "Tidak dikenal")
-    data = {"input": raw, "local": local, "intl": intl, "operator": operator, "prefix": prefix4}
+    data: dict = {"input": raw, "local": local, "intl": intl, "operator": operator,
+                  "prefix": prefix4, "region_guess": _phone_region(local)}
 
     grid = Table.grid(padding=(0, 2))
-    grid.add_column(style="bold spring_green1", width=14)
+    grid.add_column(style="bold spring_green1", width=16)
     grid.add_column()
     grid.add_row("Normalisasi", local)
-    grid.add_row("Internasional", "+" + intl)
+    grid.add_row("Internasional", intl_plus)
     grid.add_row("Prefix", prefix4)
     grid.add_row("Operator", f"[bold green]{operator}[/]")
-    grid.add_row("WhatsApp", f"https://wa.me/{intl}")
+    grid.add_row("Wilayah (kasar)", _phone_region(local))
+    wa = _wa_registered(intl)
+    data["whatsapp_registered"] = wa
+    if wa is True:
+        grid.add_row("WhatsApp", f"[bold green]TERDAFTAR[/] · https://wa.me/{intl}")
+    elif wa is False:
+        grid.add_row("WhatsApp", "[yellow]tidak terdaftar / format ditolak[/]")
+    else:
+        grid.add_row("WhatsApp", f"[dim]tidak bisa dipastikan[/] · https://wa.me/{intl}")
     grid.add_row("Truecaller", f"https://www.truecaller.com/search/id/{intl}")
     grid.add_row("GetContact", f"https://www.getcontact.com/en/lookup/{intl}")
-    c.print(Panel(grid, border_style="spring_green3", title="[bold spring_green1]PHONE OSINT[/]", title_align="left"))
+    grid.add_row("Sync.me", f"https://sync.me/search/?number={intl}")
+    grid.add_row("WhatsApp link", f"https://wa.me/{intl}")
+    c.print(Panel(grid, border_style="spring_green3",
+                  title="[bold spring_green1]TRACK NOMOR[/]", title_align="left"))
 
-    queries = [f'"{local}"', f'"{intl}"', f'"{local}" ({operator})', f'"{intl}" site:facebook.com']
+    # Combolist: cari nomor sebagai password / bagian dari email-password leak
+    seen_queries = []
+    all_lines: list[str] = []
+    total_count = 0
+    for q in (local, intl, local[1:]):
+        if q in seen_queries:
+            continue
+        seen_queries.append(q)
+        res = comb_leak(q, limit=25)
+        total_count = max(total_count, int(res.get("count") or 0))
+        key = f"comb_{q}"
+        data[key] = res
+        for ln in res.get("lines") or []:
+            if ln not in all_lines:
+                all_lines.append(ln)
+        if res.get("count"):
+            _print_comb(c, q, res)
+    if total_count == 0:
+        c.print(Panel(f"[dim]Tidak ada jejak combolist untuk nomor[/] [bold]{escape(local)}[/]",
+                      border_style="bright_black", title="[bold]COMBOLIST LEAK[/]", title_align="left"))
+    data["comb_count"] = total_count
+    data["comb_lines"] = all_lines[:40]
+
+    emails = []
+    for ln in all_lines:
+        head = ln.split(":", 1)[0].strip()
+        if "@" in head and head not in emails:
+            emails.append(head)
+    if emails:
+        data["emails_from_comb"] = emails[:40]
+        c.print(Panel("\n".join(escape(e) for e in emails[:25]), border_style="magenta",
+                      title=f"[bold magenta]EMAIL TERKAIT NOMOR ({len(emails)})[/]", title_align="left"))
+
+    queries = [
+        f'"{local}"', f'"{intl}"', f'"{intl_plus}"', f'"{local}" ({operator})',
+        f'"{intl}" site:facebook.com', f'"{intl}" site:instagram.com',
+        f'"{local}" site:pastebin.com',
+    ]
     found, seen = [], set()
-    for q in queries:
-        for item in ddg_search(q, limit=5):
-            if item.get("url") and item["url"] not in seen:
-                seen.add(item["url"])
-                item["query"] = q
-                found.append(item)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = {pool.submit(ddg_search, q, 5): q for q in queries}
+        for fut in as_completed(futs):
+            q = futs[fut]
+            try:
+                res = fut.result()
+            except Exception:  # noqa: BLE001
+                continue
+            for item in res:
+                url = item.get("url") or ""
+                if url and url not in seen:
+                    seen.add(url)
+                    item["query"] = q
+                    found.append(item)
     data["dorks"] = found
-    _print_results(c, found[:12], "JEJAK NOMOR DI INDEX PUBLIK")
+    _print_results(c, found[:20], "JEJAK NOMOR DI INDEX PUBLIK")
     path = _save("phone", local, data)
     if path:
         c.print(f"[dim]Tersimpan: {path}[/]")
     return data
+
+
+# alias biar pemanggil lama tetap jalan
+def phone_osint(c: Console, raw: str) -> dict:
+    return track_nomer(c, raw)
 
 
 # ------------------------------ 4. NIK doxer ---------------------------------
@@ -835,7 +1064,21 @@ def _save_ip(c: Console, ip: str, title: str = "IP RECON") -> dict:
         data["reverse_dns"] = rev
     except OSError:
         grid.add_row("Reverse DNS", "[dim]-[/]")
-    if ip in ("127.0.0.1", "::1") or ip.startswith(("10.", "192.168.", "172.")):
+    private = ip in ("127.0.0.1", "::1") or ip.startswith(("10.", "192.168.", "172."))
+    if not private:
+        shodan = _shodan_internetdb(ip)
+        if shodan:
+            data["shodan_internetdb"] = shodan
+            if shodan.get("ports"):
+                grid.add_row("InternetDB port", ", ".join(map(str, shodan["ports"])))
+            if shodan.get("hostnames"):
+                grid.add_row("InternetDB host", ", ".join(map(str, shodan["hostnames"][:8]))[:200])
+            if shodan.get("tags"):
+                grid.add_row("InternetDB tag", ", ".join(map(str, shodan["tags"])))
+            if shodan.get("vulns"):
+                vulns = [str(v) for v in shodan["vulns"]]
+                grid.add_row("CVE / vuln", "\n".join(vulns[:15])[:300])
+    if private:
         grid.add_row("Port scan", "[dim]skip (private IP)[/]")
     else:
         open_ports = port_scan(ip)
@@ -1002,6 +1245,20 @@ def domain_recon(c: Console, domain: str) -> dict:
         data["open_ports"] = open_ports
         c.print(Panel(f"Host {port_host}: " + (", ".join(map(str, open_ports)) if open_ports else "tidak ada port umum terbuka"),
                       border_style="yellow", title="[bold yellow]PORT SCAN[/]", title_align="left"))
+        shodan = _shodan_internetdb(port_host)
+        if shodan:
+            data["shodan_internetdb"] = shodan
+            lines = [f"IP: {port_host}"]
+            if shodan.get("ports"):
+                lines.append("Port: " + ", ".join(map(str, shodan["ports"])))
+            if shodan.get("hostnames"):
+                lines.append("Hostname: " + ", ".join(map(str, shodan["hostnames"][:10])))
+            if shodan.get("tags"):
+                lines.append("Tag: " + ", ".join(map(str, shodan["tags"])))
+            if shodan.get("vulns"):
+                lines.append("Vuln: " + ", ".join(map(str, shodan["vulns"])[:15]))
+            c.print(Panel("\n".join(lines), border_style="yellow",
+                          title="[bold yellow]SHODAN INTERNETDB[/]", title_align="left"))
     path = _save("domain", domain, data)
     if path:
         c.print(f"[dim]Tersimpan: {path}[/]")
@@ -1084,6 +1341,8 @@ def google_dork(c: Console, target: str) -> dict:
 
 
 def leak_search(c: Console, query: str) -> dict:
+    comb = comb_leak(query, limit=30)
+    _print_comb(c, query, comb)
     queries = [f'"{query}" (password OR leak OR dump OR bocor OR combolist OR database)']
     queries += [f'"{query}" site:{site}' for _, site in DORK_WEB_SITES]
     found: list[dict] = []
@@ -1105,7 +1364,7 @@ def leak_search(c: Console, query: str) -> dict:
                 found.append(item)
     found.sort(key=lambda x: ("paste" not in (x.get("url") or "").lower(),))
     _print_results(c, found[:25], "LEAK / PASTE FINDER")
-    data = {"query": query, "queries": queries, "results": found}
+    data = {"query": query, "comb": comb, "queries": queries, "results": found}
     path = _save("leak", query, data)
     if path:
         c.print(f"[dim]Tersimpan: {path}[/]")
@@ -1119,18 +1378,31 @@ def dox_pack(c: Console, target: str) -> dict:
         return {}
     data: dict = {"target": target, "parts": {}}
     if re.match(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$", target):
-        c.print("[bold spring_green1]» Terdeteksi email — Email Intel[/]")
-        data["parts"]["email"] = email_intel(c, target)
-        u = target.split("@")[0]
-        if re.match(r"^[A-Za-z0-9_.\-]{3,32}$", u):
-            c.print(f"\n[bold spring_green1]» Cek username turunan[/] [bold]@{u}[/]")
-            data["parts"]["username"] = username_hunter(c, u)
+        c.print("[bold spring_green1]» Terdeteksi email — Email Stalker[/]")
+        data["parts"]["email"] = email_stalker(c, target)
     elif re.match(r"^(\+?62|0)8\d{7,12}$", re.sub(r"[\s\-]", "", target)):
-        c.print("[bold spring_green1]» Terdeteksi nomor HP — Phone OSINT[/]")
-        data["parts"]["phone"] = phone_osint(c, target)
+        c.print("[bold spring_green1]» Terdeteksi nomor HP — Track Nomor[/]")
+        data["parts"]["phone"] = track_nomer(c, target)
     elif re.match(r"^\d{16}$", re.sub(r"\D", "", target)) and len(re.sub(r"\D", "", target)) == 16:
         c.print("[bold spring_green1]» Terdeteksi NIK 16 digit — NIK Doxer[/]")
-        data["parts"]["nik"] = nik_doxer(c, target)
+        nik = nik_doxer(c, target)
+        data["parts"]["nik"] = nik
+        digits = re.sub(r"\D", "", target)
+        comb = comb_leak(digits, limit=20)
+        data["parts"]["nik_comb"] = comb
+        _print_comb(c, digits, comb)
+        queries = [f'"{digits}"', f'"{digits}" (NIK OR KTP OR bocor OR leak)', f'"{digits}" site:pastebin.com']
+        found = []
+        seen = set()
+        for q in queries:
+            for item in ddg_search(q, limit=5):
+                url = item.get("url") or ""
+                if url and url not in seen:
+                    seen.add(url)
+                    item["query"] = q
+                    found.append(item)
+        data["parts"]["nik_dorks"] = found
+        _print_results(c, found[:10], "JEJAK NIK DI INDEX PUBLIK")
     else:
         c.print("[bold spring_green1]» Username Hunter[/]")
         data["parts"]["username"] = username_hunter(c, target)
@@ -1327,13 +1599,13 @@ def run_osint_menu(eye_event=None, console: Console | None = None) -> None:
         menu.add_column(style="dim")
         items = (
             ("1", "Username Hunter", f"{len(PLATFORMS)} platform (GitHub, TikTok, Telegram, Roblox, dll)"),
-            ("2", "Email Intel", "MX/SPF/DMARC, Gravatar, dork jejak email"),
-            ("3", "Phone OSINT", "operator, WhatsApp, Truecaller, jejak publik"),
-            ("4", "NIK Doxer", "parse NIK 16 digit: wilayah, tgl lahir, gender, umur"),
-            ("5", "Domain Recon", "DNS, RDAP whois, TLS, HTTP, subdomain crt.sh, port"),
-            ("6", "IP Recon", "ip-api geo, reverse DNS, port scan"),
+            ("2", "Email Stalker", "MX/SPF/DMARC, Gravatar, GitHub, combolist leak, akun turunan, dork"),
+            ("3", "Track Nomor", "operator, cek WhatsApp, combolist, email terkait, dork sosmed"),
+            ("4", "NIK Doxer", "parse NIK 16 digit: wilayah, tgl lahir, gender, umur + leak"),
+            ("5", "Domain Recon", "DNS, RDAP whois, TLS, HTTP, subdomain crt.sh, port, Shodan"),
+            ("6", "IP Recon", "ip-api geo, reverse DNS, port scan, Shodan InternetDB + CVE"),
             ("7", "Google Dork", "preset dork + query custom"),
-            ("8", "Leak / Paste Finder", "cari jejak di pastebin, gist, trello, dll"),
+            ("8", "Leak / Paste Finder", "combolist Proxynova + pastebin, gist, trello, dll"),
             ("9", "Dox Pack", "auto-detect email/phone/NIK/username — semua sekaligus"),
             ("10", "GitHub Recon", "profil, repo, org, SSH key, email dari commit publik"),
             ("0", "Kembali", ""),
@@ -1354,18 +1626,18 @@ def run_osint_menu(eye_event=None, console: Console | None = None) -> None:
                     return
                 if target:
                     last = username_hunter(c, target)
-            elif choice == "2":
+            elif choice in ("2", "email", "stalker"):
                 target = _ask(c, "Email")
                 if target is None:
                     return
                 if target:
-                    last = email_intel(c, target)
-            elif choice == "3":
+                    last = email_stalker(c, target)
+            elif choice in ("3", "phone", "nomor", "track"):
                 target = _ask(c, "Nomor HP (08xx / +62)")
                 if target is None:
                     return
                 if target:
-                    last = phone_osint(c, target)
+                    last = track_nomer(c, target)
             elif choice == "4":
                 target = _ask(c, "NIK 16 digit")
                 if target is None:

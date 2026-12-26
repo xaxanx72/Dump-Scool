@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sekolah Dumper — client CLI v1.7.0."""
+"""Sekolah Dumper — client CLI v1.8.0."""
 from __future__ import annotations
 
 import atexit
@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 
-CLIENT_VERSION = "1.7.0"
+CLIENT_VERSION = "1.8.0"
 
 
 def _now() -> str:
